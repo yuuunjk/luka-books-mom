@@ -481,7 +481,10 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 .lock-keypad button{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:11px 0;
   font-size:20px;font-weight:700;color:var(--ink);box-shadow:0 2px 0 rgba(190,160,90,.12);
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.lock-keypad .kp-fn{color:var(--muted);font-size:14px}
+.lock-keypad .kp-fn{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden}
+/* 아랫줄 — 전체삭제 · 0 · ⌫ : 세 칸 높이·폭 그대로, 글자만 칸 안에 맞춤 */
+.lock-keypad .kp-clear{font-size:13px;letter-spacing:-.2px}
+.lock-keypad .kp-del{font-size:20px;letter-spacing:0}
 /* 누른 숫자가 화면(미러링)에 티 나지 않게 — 호버·누름·포커스에서도 모양 그대로 */
 .lock-keypad button:hover,.lock-keypad button:active,.lock-keypad button:focus,.lock-keypad button:focus-visible{
   outline:none!important;box-shadow:0 2px 0 rgba(190,160,90,.12)!important;transform:none!important;

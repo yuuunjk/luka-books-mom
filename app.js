@@ -31,6 +31,7 @@ const UI_KEY = 'luka.mgr.ui.v1';
 const ISBN_KEY = 'luka.mgr.isbn.v1';
 const LIB_KEY = 'luka.mgr.lib.v1';
 const FAB_POS_KEY = 'luka.mgr.fabPos.v1';   /* 한 손 바코드 버튼을 끌어 옮긴 자리(비율) */
+const CARD_KEY = 'luka.mgr.cards.v1';       /* 🪪 도서관 회원증 — 이 브라우저에만 */
 /* 한 손 바코드 버튼 끌기 상태 — 8px 넘게 움직이면 드래그, 그보다 작으면 탭(바코드 창) */
 const FAB = { pid: null, active: false, moved: false, sx: 0, sy: 0, l0: 0, t0: 0, blockClick: 0 };
 const FAB_MARGIN = 12, FAB_TOP_MIN = 60, FAB_DRAG_PX = 8;
@@ -1616,7 +1617,202 @@ function renderSettings() {
   $('verTxt').textContent = 'v' + VERSION;
   $('storeTxt').textContent = fmt(store.records.filter(r => !r.deleted).length) + '권 · 찜 ' +
     fmt(store.wish.filter(x => !x.deleted).length) + ' · 빌린 ' + fmt(store.lent.filter(x => !x.deleted).length);
+  renderCardSettings();
   updateSyncBadge();
+}
+
+/* ---------- 🪪 도서관 회원증 (r6) ----------
+   번호는 오직 이 브라우저 localStorage(luka.mgr.cards.v1)에만 둔다.
+   시트·서버로는 보내지 않는다. */
+let CARDS = [];
+let cardActive = '';
+let cardFormOpen = false;
+
+function normCard(c) {
+  if (!c || typeof c !== 'object') return null;
+  const number = Code128.cleanNumber(c.number || '');
+  if (!number || !Code128.pickMode(number)) return null;
+  return {
+    id: String(c.id || ''),
+    name: String(c.name || '').trim().slice(0, 10) || '회원증',
+    number: number,
+    at: Number(c.at) || 0
+  };
+}
+function loadCards() {
+  let arr = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
+    if (Array.isArray(raw)) arr = raw;
+  } catch (e) {}
+  CARDS = arr.map(normCard).filter(Boolean);
+  CARDS.forEach((c, i) => { if (!c.id) c.id = 'c' + (Date.now() + i).toString(36) + Math.random().toString(36).slice(2, 5); });
+  if (!cardActive || !CARDS.some(c => c.id === cardActive)) cardActive = CARDS.length ? CARDS[0].id : '';
+}
+function saveCards() {
+  try {
+    localStorage.setItem(CARD_KEY, JSON.stringify(CARDS.map(c => ({ id: c.id, name: c.name, number: c.number, at: c.at }))));
+  } catch (e) {}
+}
+function addCard(name, number) {
+  const no = Code128.cleanNumber(number);
+  if (!no) { toast('회원번호를 넣어 주세요'); return false; }
+  if (!Code128.pickMode(no)) { toast('회원번호는 숫자와 영문으로만 넣어 주세요'); return false; }
+  const nm = String(name || '').trim().slice(0, 10) || (CARDS.length === 0 ? '엄마' : '회원증' + (CARDS.length + 1));
+  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  CARDS.push({ id: id, name: nm, number: no, at: Date.now() });
+  cardActive = id;
+  saveCards();
+  renderCardSettings();
+  renderCardModal();
+  return true;
+}
+function removeCard(id) {
+  const it = CARDS.find(c => c.id === id);
+  if (!it) return;
+  CARDS = CARDS.filter(c => c.id !== id);
+  if (cardActive === id) cardActive = CARDS.length ? CARDS[0].id : '';
+  saveCards();
+  renderCardSettings();
+  renderCardModal();
+}
+
+const CARD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.4" width="18" height="13.2" rx="2.4"/><path d="M7 10.4h4.4M7 13.6h2.6"/><path d="M15.4 9.6v4.8M17.6 9.6v4.8"/></svg>';
+
+function openCards(id) {
+  if (id) cardActive = id;
+  if (!CARDS.some(c => c.id === cardActive)) cardActive = CARDS.length ? CARDS[0].id : '';
+  cardFormOpen = false;
+  renderCardModal();
+  openSheet('sheetCards');
+}
+
+function renderCardModal() {
+  const names = $('cardsNames'), body = $('cardsBody'), hint = $('cardsHint');
+  if (!names || !body) return;
+
+  if (cardFormOpen) {
+    names.innerHTML = '<span class="cn on single">회원증 등록</span>';
+    body.innerHTML =
+      '<div class="cards-form">' +
+        '<label class="fld"><span>별명</span><input class="in" id="mcName" type="text" maxlength="10" autocomplete="off" placeholder="예: 엄마"></label>' +
+        '<label class="fld"><span>회원번호 (바코드 숫자)</span><input class="in" id="mcNo" type="text" inputmode="numeric" maxlength="24" autocomplete="off" spellcheck="false" placeholder="예: 99990000111122"></label>' +
+        '<div class="btnrow"><button type="button" class="btn sec" data-act="cancel">취소</button>' +
+        '<button type="button" class="btn pri" data-act="save">저장</button></div>' +
+      '</div>';
+    if (hint) hint.textContent = '번호는 이 폰에만 저장돼요';
+    return;
+  }
+
+  if (!CARDS.length) {
+    names.innerHTML = '<span class="cn on single">도서관 회원증</span>';
+    body.innerHTML =
+      '<div class="cards-empty">' +
+        '<div class="ce-ico">' + CARD_ICON + '</div>' +
+        '<b>아직 등록한 회원증이 없어요</b>' +
+        '<p>별명과 회원번호를 넣으면 여기서 바로 바코드를 띄워 대출기에 댈 수 있어요.</p>' +
+        '<div class="btnrow"><button type="button" class="btn sec" data-act="settings">설정에서 등록</button>' +
+        '<button type="button" class="btn pri" data-act="new">회원증 등록</button></div>' +
+      '</div>';
+    if (hint) hint.textContent = '번호는 이 폰에만 저장돼요';
+    return;
+  }
+
+  const cur = CARDS.find(c => c.id === cardActive) || CARDS[0];
+  names.innerHTML = CARDS.length > 1
+    ? CARDS.map(c => '<button type="button" class="cn' + (c.id === cur.id ? ' on' : '') + '" data-card="' + esc(c.id) + '">' + esc(c.name) + '</button>').join('')
+    : '<span class="cn on single">' + esc(cur.name) + '</span>';
+
+  let bar = '';
+  try { bar = Code128.svg(cur.number); } catch (e) { bar = ''; }
+  body.innerHTML = '<div class="bc-wrap">' + bar + '</div>' +
+    '<div class="bc-num" id="cardNum">' + esc(Code128.digitsLabel(cur.number)) + '</div>';
+  if (hint) hint.textContent = '무인 대출기 스캐너에 대고 찍어 주세요 · 필요 시 화면 밝기를 높여 주세요';
+}
+
+function renderCardSettings() {
+  const list = $('cardList'), badge = $('cardBadge');
+  if (!list) return;
+  if (badge) badge.textContent = CARDS.length ? CARDS.length + '장' : '없음';
+  list.innerHTML = CARDS.length
+    ? CARDS.map(c =>
+        '<div class="crow">' +
+          '<button type="button" class="crow-main" data-open="' + esc(c.id) + '">' +
+            '<b>' + esc(c.name) + '</b><span>' + esc(Code128.digitsLabel(c.number)) + '</span>' +
+          '</button>' +
+          '<button type="button" class="tiny-btn" data-del="' + esc(c.id) + '">삭제</button>' +
+        '</div>').join('')
+    : '<div class="cards-none">아직 등록한 회원증이 없어요</div>';
+}
+
+function wireCards() {
+  $('cardBtn').addEventListener('click', () => openCards());
+
+  $('cardsNames').addEventListener('click', e => {
+    const b = e.target.closest('button[data-card]');
+    if (!b) return;
+    cardActive = b.dataset.card;
+    renderCardModal();
+  });
+
+  $('cardsBody').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'new') {
+      cardFormOpen = true;
+      renderCardModal();
+      setTimeout(() => { const el = $('mcName'); if (el) el.focus(); }, 80);
+    } else if (act === 'cancel') {
+      cardFormOpen = false;
+      renderCardModal();
+    } else if (act === 'save') {
+      const nEl = $('mcName'), noEl = $('mcNo');
+      if (addCard(nEl ? nEl.value : '', noEl ? noEl.value : '')) {
+        cardFormOpen = false;
+        renderCardModal();
+        toast('회원증을 등록했어요');
+      }
+    } else if (act === 'settings') {
+      closeSheet('sheetCards');
+      setTab('set');
+      setTimeout(() => {
+        const el = $('inCardName');
+        if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
+      }, 240);
+    }
+  });
+
+  $('cardsBody').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (!e.target || e.target.id !== 'mcNo') return;
+    e.preventDefault();
+    const b = document.querySelector('#cardsBody [data-act="save"]');
+    if (b) b.click();
+  });
+
+  $('cardList').addEventListener('click', async e => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const it = CARDS.find(c => c.id === del.dataset.del);
+      if (!it) return;
+      const ok = await ask('회원증을 지울까요?', '「' + esc(it.name) + '」 회원증과 이 폰에 저장된 번호를 함께 지워요.', '지우기', true);
+      if (ok) { removeCard(it.id); toast('회원증을 지웠어요'); }
+      return;
+    }
+    const open = e.target.closest('[data-open]');
+    if (open) openCards(open.dataset.open);
+  });
+
+  const addFromSet = () => {
+    if (addCard($('inCardName').value, $('inCardNo').value)) {
+      $('inCardName').value = '';
+      $('inCardNo').value = '';
+      toast('회원증을 등록했어요 · 위쪽 회원증 버튼에서 열 수 있어요');
+    }
+  };
+  $('btnCardAdd').addEventListener('click', addFromSet);
+  $('inCardNo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addFromSet(); } });
 }
 
 /* =========================================================
@@ -3178,8 +3374,10 @@ function wireFabDrag() {
 function init() {
   loadSettings();
   loadStore();
+  loadCards();
   loadUi();
   wire();
+  wireCards();
   /* 비밀번호 설정용 잠금 화면(PIN) 처리 */
   $('lockModes').hidden = true;
   setLockMode('pin');

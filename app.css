@@ -46,6 +46,11 @@ h1{font-size:21px;font-weight:700;letter-spacing:-0.03em;line-height:1.2;margin-
 .pill-sync.err{background:#F8E9E0;border-color:#EBD3C5;color:#8E5335}
 .pill-sync.err svg{color:#B0714F}
 .pill-sync.busy svg{animation:spin 1.1s linear infinite}
+/* 🪪 회원증 — 상단 헤더 오른쪽, 시트 동기화 옆 (r6) */
+.pill-card{height:26px;padding:0 9px 0 8px;border-radius:13px;display:flex;align-items:center;gap:4px;white-space:nowrap;flex:none;
+  background:#F1EADD;border:1px solid var(--line);color:var(--ink-2);font-size:10px;font-weight:500}
+.pill-card svg{color:#8A6A45;width:13px;height:13px;flex:none}
+.pill-card:active{background:#E9DECB}
 @keyframes spin{to{transform:rotate(360deg)}}
 .icon-btn{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);color:var(--ink-2)}
 .icon-btn svg{width:17px;height:17px}
@@ -309,6 +314,8 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 /* ---------- settings ---------- */
 .set-card{margin-top:11px;padding:14px 15px;flex:none}
 .set-h{font-size:12.5px;font-weight:700;letter-spacing:-0.01em;display:flex;align-items:center;gap:5px}
+.set-h .set-ico{display:inline-grid;place-items:center;width:15px;height:15px;color:var(--accent-deep);flex:none}
+.set-h .set-ico svg{width:14px;height:14px}
 .set-h .badge{margin-left:auto;font-size:9.5px;font-weight:700;color:var(--accent-deep);background:var(--accent-soft);padding:3px 6px;border-radius:5px}
 .set-help{font-size:10.5px;color:var(--muted);line-height:1.6;margin-top:5px}
 .set-help b{color:var(--ink-2);font-weight:700}
@@ -467,10 +474,49 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 .lock-err{min-height:16px;margin-top:12px;font-size:11.5px;font-weight:700;color:#B4553A;text-align:center}
 .lock-foot{font-size:9.5px;color:var(--muted);margin-top:18px;text-align:center;line-height:1.6}
 
+/* ---------- 🪪 도서관 회원증 카드 (r6) — 화면 위쪽 흰 카드 ---------- */
+.sheet.cards{align-items:flex-start;justify-content:center;padding:28px 14px 0;background:rgba(0,0,0,.62);backdrop-filter:none}
+.cards-wrap{width:100%;max-width:452px;display:flex;flex-direction:column}
+.cards-p{width:100%;background:#FFFFFF;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 20px 48px rgba(0,0,0,.32);animation:cardin .2s ease-out}
+@keyframes cardin{from{transform:translateY(-10px);opacity:.65}to{transform:none;opacity:1}}
+.cards-top{flex:none;display:flex;align-items:center;gap:6px;padding:11px 10px 11px 16px;border-bottom:1px solid #EDEDED}
+.cards-names{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cards-names::-webkit-scrollbar{display:none}
+.cn{flex:none;font-size:13px;font-weight:700;color:#B6B6B6;letter-spacing:-0.01em;padding:5px 8px;border-radius:8px;white-space:nowrap;background:none}
+.cn.on{color:#1B1B1B;font-size:14.5px}
+.cn.single{padding:0;font-size:14.5px;color:#1B1B1B}
+.cn:not(.on):active{background:#F3F3F3}
+.cards-x{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#F5F5F5;color:#8A8A8A;flex:none}
+.cards-x svg{width:13px;height:13px}
+.cards-body{padding:20px 16px 18px;text-align:center;overflow-y:auto}
+.bc-wrap{background:#FFFFFF;padding:0;margin:0 auto}
+.bc-svg{display:block;width:100%;height:110px}
+.bc-num{margin-top:12px;font-size:15px;font-weight:500;color:#111;letter-spacing:0.09em;font-variant-numeric:tabular-nums;line-height:1.2}
+.cards-foot{flex:none;padding:9px 16px 10px;border-top:1px solid #F0F0F0;text-align:center;font-size:10px;line-height:1.5;color:#A2A2A2;letter-spacing:-0.01em}
+/* 빈 상태 · 모달 안 등록 */
+.cards-empty{padding:20px 20px 18px;text-align:center}
+.ce-ico{width:50px;height:50px;margin:0 auto 11px;border-radius:14px;background:#F7F3EA;display:grid;place-items:center;color:#A08B6B}
+.ce-ico svg{width:25px;height:25px}
+.cards-empty b{display:block;font-size:13.5px;font-weight:700;color:#1B1B1B;letter-spacing:-0.01em}
+.cards-empty p{font-size:11px;color:#8E8E8E;line-height:1.65;margin-top:6px}
+.cards-empty .btnrow{margin-top:14px}
+.cards-form{text-align:left}
+.cards-form .fld{margin-top:10px}
+.cards-form .fld:first-child{margin-top:2px}
+/* 설정 안 목록 */
+.crow{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 9px 8px 11px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.crow-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.crow-main b{font-size:12px;font-weight:700;color:var(--ink);line-height:1.25}
+.crow-main span{font-size:11px;color:var(--muted);letter-spacing:0.05em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .tiny-btn{height:28px;font-size:10px;color:#8E5335;background:#F8E9E0;border-color:#EBD3C5}
+.cards-none{margin-top:8px;font-size:11px;color:var(--muted);padding:8px 2px}
+
 /* small screens */
 @media (max-height:700px){
   .hdr{padding:11px 18px 8px}
   h1{font-size:19.5px}
+  .pill-card{padding:0 8px 0 7px}
   .sum-num{font-size:25px}
   .plot{height:54px}
 }

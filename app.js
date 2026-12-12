@@ -30,6 +30,10 @@ const GRAVE_KEY = 'luka.mgr.grave.v1';
 const UI_KEY = 'luka.mgr.ui.v1';
 const ISBN_KEY = 'luka.mgr.isbn.v1';
 const LIB_KEY = 'luka.mgr.lib.v1';
+const FAB_POS_KEY = 'luka.mgr.fabPos.v1';   /* 한 손 바코드 버튼을 끌어 옮긴 자리(비율) */
+/* 한 손 바코드 버튼 끌기 상태 — 8px 넘게 움직이면 드래그, 그보다 작으면 탭(바코드 창) */
+const FAB = { pid: null, active: false, moved: false, sx: 0, sy: 0, l0: 0, t0: 0, blockClick: 0 };
+const FAB_MARGIN = 12, FAB_TOP_MIN = 60, FAB_DRAG_PX = 8;
 
 const $ = id => document.getElementById(id);
 const pad2 = n => String(n).padStart(2, '0');
@@ -1153,7 +1157,16 @@ function setTab(t) {
   const rl = $('recList'); if (rl) rl.scrollTop = 0;
   renderHeader();
   renderAll();
+  syncFabVisibility();
   if (t === 'wish') refreshLibInfo(false);
+}
+/* 🔍 찾기 — 기록 탭에서는 빼고, 빌린·찜·통계·설정에서만 보임 */
+function syncFabVisibility() {
+  const fab = $('fabScan');
+  if (!fab) return;
+  const show = ui.tab !== 'rec';
+  fab.hidden = !show;
+  if (show) fabRestorePos();
 }
 function renderHeader() {
   const now = new Date();
@@ -1758,10 +1771,9 @@ function openItem(opts) {
   ui.draft = d;
   ui.dateMode = isMonthDate(d.date) ? 'month' : (isExactDate(d.date) ? 'day' : 'none');
 
-  $('itemH').textContent = ui.item ? '책 고치기' : '책 담기';
+  $('itemH').textContent = ui.item ? '책 고치기' : '책 찾기';
   const searching = !ui.item;
-  document.querySelector('.search-top').hidden = !searching;
-  document.querySelectorAll('.search-top')[1].hidden = !searching;
+  document.querySelectorAll('.find-only').forEach(el => { el.hidden = !searching; });
   $('findState').hidden = !searching;
   $('findList').hidden = !searching;
   $('findList').innerHTML = '';
@@ -1771,6 +1783,7 @@ function openItem(opts) {
   $('itemForm').hidden = false;
 
   fillForm(d);
+  if (!searching) stopCam();
   openSheet('sheetItem');
   if (opts.scan && !ui.item) setTimeout(startCam, 220);
 }
@@ -1798,6 +1811,38 @@ function fillForm(d) {
   document.querySelectorAll('[data-date]').forEach(b => b.classList.toggle('on', b.dataset.date === ui.dateMode));
   $('fDue').value = isExactDate(d.due) ? d.due : '';
   renderDupNote();
+  renderDraftLib();
+}
+/* 🏛️ 책 담기 화면 — 이 책이 잠원·반포에 있나, 청구기호는? (결과에서 바로 확인) */
+function draftLibHtml(d) {
+  if (!d) return '';
+  const others = Array.isArray(d.others) ? d.others : [];
+  const okN = others.filter(o => /대출가능/.test(o.loan || '')).length;
+  const noneHere = !(d.wj || d.bp);
+  const tail = others.length
+    ? '<div class="lo-none">🏛️ 다른 서초 도서관 ' + others.length + '곳 · ' + (okN ? '대출가능 ' + okN + '곳' : '대출가능 없음') + '</div>'
+    : (noneHere ? '<div class="lo-none">잠원·반포에는 없어요</div>' : '');
+  return '<div class="libs">' + libRowHtml('잠원', d.wj) + libRowHtml('반포', d.bp) + '</div>' + tail;
+}
+async function renderDraftLib() {
+  const wrap = $('draftLibWrap'), box = $('draftLib');
+  if (!wrap || !box) return;
+  const d = ui.draft || {};
+  const isbn = normIsbn(d.isbn || '').slice(0, 13);
+  if (isbn.length !== 13 && isbn.length !== 10) { wrap.hidden = true; box.innerHTML = ''; return; }
+  const item = { isbn: isbn, title: d.title || '' };
+  wrap.hidden = false;
+  const hit = libDataOf(item);
+  if (hit) { box.innerHTML = draftLibHtml(hit); return; }
+  box.innerHTML = '<div class="lo-none">잠원·반포에 있는지 확인하는 중이에요…</div>';
+  const token = (ui.draftLibToken = (ui.draftLibToken || 0) + 1);
+  try {
+    const data = await lookupLibrary(item, false);
+    if (token !== ui.draftLibToken) return;
+    box.innerHTML = draftLibHtml(data);
+  } catch (e) {
+    if (token === ui.draftLibToken) box.innerHTML = '<div class="lo-none">도서관 정보를 확인하지 못했어요</div>';
+  }
 }
 function readForm() {
   const d = ui.draft;
@@ -2054,6 +2099,7 @@ async function startCam() {
     return;
   }
   cam.loading = true;
+  syncCamBtn();
   $('scanBox').hidden = false;
   $('scanFrame').hidden = true;
   $('scanPh').hidden = false;
@@ -2071,12 +2117,14 @@ async function startCam() {
     try { await v.play(); } catch (e) {}
     cam.active = true;
     cam.loading = false;
+    syncCamBtn();
     v.classList.add('on');
     $('scanPh').hidden = true;
     $('scanFrame').hidden = false;
     await startDetect(v);
   } catch (err) {
     cam.loading = false;
+    syncCamBtn();
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     $('scanBox').hidden = true;
     $('scanNote').hidden = false;
@@ -2158,6 +2206,15 @@ function stopCam() {
   cam.loading = false;
   const box = $('scanBox');
   if (box) box.hidden = true;
+  syncCamBtn();
+}
+/* 🔍 찾기 화면의 널은 단추 — 카메라가 켜지면 「카메라 끄기」로 */
+function syncCamBtn() {
+  const b = $('btnCam'), t = $('btnCamTxt');
+  if (!b || !t) return;
+  const on = !!(cam.active || cam.loading);
+  b.classList.toggle('on', on);
+  t.textContent = on ? '카메라 끄기' : '바코드로 찍기';
 }
 
 /* =========================================================
@@ -2720,9 +2777,15 @@ function wire() {
     if (card) openDetail(card.dataset.kind, card.dataset.id);
   });
 
-  /* 한 손 바코드 — 어느 탭에서든 */
-  $('fabScan').addEventListener('click', () => openItem({ scan: true, status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' }));
+  /* 🔍 찾기 — 어느 탭에서든 (바코드 찍기 + 제목·ISBN 검색을 한 화면에서 / 끌어서 옮긴 직후에는 열지 않음) */
+  $('fabScan').addEventListener('click', () => {
+    if (Date.now() < FAB.blockClick) return;
+    openItem({ status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' });
+  });
   ['fTitle', 'fAuthor', 'fIsbn'].forEach(id => $(id).addEventListener('input', renderDupNote));
+  /* ISBN을 직접 적으면 이 책의 잠원·반포 소장 정보도 따라 붙음 */
+  let isbnLibT = 0;
+  $('fIsbn').addEventListener('input', () => { clearTimeout(isbnLibT); isbnLibT = setTimeout(renderDraftLib, 700); });
 
   /* 통계 */
   $('yrSel').addEventListener('change', e => {
@@ -2813,7 +2876,11 @@ function wire() {
   $('qTitle').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findTitle(); } });
   $('btnFindIsbn').addEventListener('click', findIsbn);
   $('qIsbn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findIsbn(); } });
-  $('btnCam').addEventListener('click', () => { if (cam.active) { stopCam(); $('scanBox').hidden = true; } else startCam(); });
+  $('btnCam').addEventListener('click', () => {
+    if (cam.active || cam.loading) stopCam();
+    else startCam();
+    syncCamBtn();
+  });
   $('findList').addEventListener('click', e => {
     const b = e.target.closest('[data-find]');
     if (!b) return;
@@ -2989,6 +3056,120 @@ function openLibraryApp(id) {
 }
 
 /* =========================================================
+   한 손 바코드 버튼 — 손가락으로 끌어 자리 옮기기 (r4)
+   · 8px 미만이면 탭(바코드 찍기), 8px 이상이면 드래그
+   · 화면 안전 여백(좌우 12px · 상단 60px · 탭바 위) 안으로만
+   · 옮긴 자리는 비율로 기기에 저장 → 새로고침·창 크기 변경에도 제자리
+   ========================================================= */
+function fabBounds() {
+  const appEl = document.querySelector('.app');
+  const fab = $('fabScan');
+  const ar = appEl.getBoundingClientRect();
+  const w = fab.offsetWidth || 96;
+  const h = fab.offsetHeight || 44;
+  const tb = $('tabbar');
+  const tbTop = tb ? tb.getBoundingClientRect().top - ar.top : ar.height - 72;
+  const hdr = document.querySelector('.hdr');
+  const hdrBottom = hdr ? Math.round(hdr.getBoundingClientRect().bottom - ar.top) + 4 : 0;
+  const minX = FAB_MARGIN, minY = Math.max(FAB_TOP_MIN, hdrBottom);
+  const maxX = Math.max(minX, ar.width - w - FAB_MARGIN);
+  const maxY = Math.max(minY, Math.min(tbTop, ar.height) - 10 - h);
+  return { w, h, W: ar.width, H: ar.height, minX, minY, maxX, maxY };
+}
+function fabPlace(left, top, round) {
+  const b = fabBounds();
+  const fab = $('fabScan');
+  const x = clamp(left, b.minX, b.maxX);
+  const y = clamp(top, b.minY, b.maxY);
+  fab.style.right = 'auto';
+  fab.style.bottom = 'auto';
+  fab.style.left = (round ? Math.round(x) : x) + 'px';
+  fab.style.top = (round ? Math.round(y) : y) + 'px';
+}
+function fabSavePos() {
+  const b = fabBounds();
+  const fab = $('fabScan');
+  const l = parseFloat(fab.style.left), t = parseFloat(fab.style.top);
+  if (!isFinite(l) || !isFinite(t)) return;
+  /* 화면 전체 기준 비율로 저장 — 탭마다 헤더 높이가 달라도 같은 자리에 서고,
+     창이 커지거나 작아져도 같은 비율 자리로 따라온다 */
+  try {
+    localStorage.setItem(FAB_POS_KEY, JSON.stringify({
+      v: 2,
+      x: +clamp(l / Math.max(1, b.W), 0, 1).toFixed(4),
+      y: +clamp(t / Math.max(1, b.H), 0, 1).toFixed(4)
+    }));
+  } catch (e) {}
+}
+function fabRestorePos() {
+  const fab = $('fabScan');
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(FAB_POS_KEY) || 'null'); } catch (e) {}
+  if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) {
+    /* 옮긴 적이 없으면 오른쪽 아래 기본 자리(CSS) 그대로 */
+    if (fab.style.left || fab.style.top) { fab.style.left = ''; fab.style.top = ''; fab.style.right = ''; fab.style.bottom = ''; }
+    return false;
+  }
+  const b = fabBounds();
+  fabPlace(clamp(p.x, 0, 1) * b.W, clamp(p.y, 0, 1) * b.H, true);
+  return true;
+}
+function wireFabDrag() {
+  const fab = $('fabScan');
+  const appEl = document.querySelector('.app');
+  if (!fab || !appEl) return;
+
+  const stop = e => {
+    if (!FAB.active || (e && e.pointerId !== FAB.pid)) return;
+    const moved = FAB.moved;
+    FAB.active = false; FAB.moved = false;
+    fab.classList.remove('dragging');
+    fab.removeAttribute('aria-grabbed');
+    try { if (e) fab.releasePointerCapture(e.pointerId); } catch (err) {}
+    FAB.pid = null;
+    if (moved) {
+      fabPlace(parseFloat(fab.style.left), parseFloat(fab.style.top), true);
+      fabSavePos();
+      FAB.blockClick = Date.now() + 450;   /* 드래그 직후 click 으로 바코드 창이 열리지 않게 */
+    }
+  };
+
+  fab.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const ar = appEl.getBoundingClientRect();
+    const fr = fab.getBoundingClientRect();
+    FAB.active = true; FAB.moved = false; FAB.pid = e.pointerId;
+    FAB.sx = e.clientX; FAB.sy = e.clientY;
+    FAB.l0 = fr.left - ar.left; FAB.t0 = fr.top - ar.top;
+    try { fab.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  fab.addEventListener('pointermove', e => {
+    if (!FAB.active || e.pointerId !== FAB.pid) return;
+    const dx = e.clientX - FAB.sx, dy = e.clientY - FAB.sy;
+    if (!FAB.moved) {
+      if (Math.hypot(dx, dy) < FAB_DRAG_PX) return;
+      FAB.moved = true;
+      fab.classList.add('dragging');
+      fab.setAttribute('aria-grabbed', 'true');
+    }
+    if (e.cancelable) e.preventDefault();
+    fabPlace(FAB.l0 + dx, FAB.t0 + dy, false);
+  });
+
+  fab.addEventListener('pointerup', stop);
+  fab.addEventListener('pointercancel', stop);
+
+  let rz = 0;
+  const reflow = () => { if (rz) return; rz = requestAnimationFrame(() => { rz = 0; if (!FAB.active) fabRestorePos(); }); };
+  window.addEventListener('resize', reflow);
+  window.addEventListener('orientationchange', () => setTimeout(fabRestorePos, 220));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', reflow);
+
+  fabRestorePos();
+}
+
+/* =========================================================
    시작
    ========================================================= */
 function init() {
@@ -3001,6 +3182,7 @@ function init() {
   setLockMode('pin');
   renderAll();
   setTab(ui.tab);
+  wireFabDrag();
   if (SETTINGS.lock.on && (SETTINGS.lock.pin || (SETTINGS.lock.pattern && SETTINGS.lock.pattern.length >= 4))) {
     showLock('unlock');
   }

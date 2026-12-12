@@ -169,9 +169,12 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 /* ---------- tab bar ---------- */
 .fab-scan{position:absolute;right:16px;bottom:86px;z-index:60;height:44px;padding:0 14px 0 11px;border-radius:22px;
   display:flex;align-items:center;gap:5px;background:var(--accent);color:#FFF9EE;font-size:11.5px;font-weight:700;
-  letter-spacing:-0.01em;box-shadow:0 6px 16px rgba(90,68,42,.26),inset 0 0 0 1px rgba(255,255,255,.12)}
+  letter-spacing:-0.01em;box-shadow:0 6px 16px rgba(90,68,42,.26),inset 0 0 0 1px rgba(255,255,255,.12);
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
 .fab-scan svg{width:17px;height:17px;flex:none;color:#FFF2DF}
 .fab-scan:active{transform:translateY(1px)}
+.fab-scan.dragging{transform:scale(1.06);cursor:grabbing;transition:none;
+  box-shadow:0 12px 24px rgba(90,68,42,.34),inset 0 0 0 1px rgba(255,255,255,.16)}
 .tabbar{flex:none;height:72px;padding:7px 10px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;
   background:rgba(255,252,246,.94);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted)}
@@ -384,6 +387,13 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 .search-top{display:flex;gap:7px}
 .search-top .in{flex:1;height:42px;font-size:12.5px}
 .search-top .btn{flex:none;width:auto;padding:0 13px;height:42px}
+/* 🔍 찾기 — 바코드 찍기(넓은 단추) · 제목/ISBN 검색 */
+.scan-wide{flex:none;width:100%;height:44px;font-size:12.5px;gap:6px;border-radius:12px}
+.scan-wide svg{width:18px;height:18px;flex:none;color:#FFF2DF}
+.scan-wide.on{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);box-shadow:none}
+.scan-wide.on svg{color:var(--accent-deep)}
+/* 책 담기 폼 안의 도서관 소장 정보 */
+#draftLib .libs{margin-top:2px;padding-top:0;border-top:0}
 .scan-box{margin-top:10px;border-radius:14px;overflow:hidden;background:#2B2620;position:relative;aspect-ratio:4/3;display:grid;place-items:center}
 .scan-box video{width:100%;height:100%;object-fit:cover;display:none}
 .scan-box video.on{display:block}

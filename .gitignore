@@ -1,3 +1,5 @@
 _shot_*.png
 _crop_*.png
 _local_*.py
+_r5*/
+_r5_*.py

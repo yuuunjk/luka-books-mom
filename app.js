@@ -1160,13 +1160,18 @@ function setTab(t) {
   syncFabVisibility();
   if (t === 'wish') refreshLibInfo(false);
 }
-/* 🔍 찾기 — 기록 탭에서는 빼고, 빌린·찜·통계·설정에서만 보임 */
+/* 플로팅 버튼 — 모든 탭에서 같은 버튼, 기록 탭에서는 ✏️ 등록 / 나머지는 🔍 찾기 */
 function syncFabVisibility() {
   const fab = $('fabScan');
   if (!fab) return;
-  const show = ui.tab !== 'rec';
-  fab.hidden = !show;
-  if (show) fabRestorePos();
+  const rec = ui.tab === 'rec';
+  fab.hidden = false;
+  fab.classList.toggle('is-reg', rec);
+  const lbl = $('fabLbl');
+  if (lbl) lbl.textContent = rec ? '등록' : '찾기';
+  const aria = (rec ? '책 등록' : '책 찾기') + ' · 끌어서 옮길 수 있어요';
+  if (fab.getAttribute('aria-label') !== aria) fab.setAttribute('aria-label', aria);
+  fabRestorePos();
 }
 function renderHeader() {
   const now = new Date();
@@ -2687,8 +2692,6 @@ function wire() {
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
   /* 기록 탭 */
-  $('btnScan').addEventListener('click', () => openItem({ scan: true, status: 'done' }));
-  $('btnSearch').addEventListener('click', () => openItem({ status: 'done' }));
   $('sortBtn').addEventListener('click', () => {
     openPick('정렬', [
       { v: 'recent', n: '최근 읽은 순' }, { v: 'old', n: '오래된 순' },
@@ -2731,7 +2734,6 @@ function wire() {
   });
 
   /* 빌린·찜 */
-  $('btnWishAdd').addEventListener('click', () => openItem({ status: ui.wishSeg === 'lent' ? 'lent' : 'wish' }));
   $('wishSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]');
     if (!b) return;
@@ -2777,7 +2779,8 @@ function wire() {
     if (card) openDetail(card.dataset.kind, card.dataset.id);
   });
 
-  /* 🔍 찾기 — 어느 탭에서든 (바코드 찍기 + 제목·ISBN 검색을 한 화면에서 / 끌어서 옮긴 직후에는 열지 않음) */
+  /* ✏️ 등록 / 🔍 찾기 — 어느 탭에서든 (바코드 찍기 + 제목·ISBN 검색을 한 화면에서 / 끌어서 옮긴 직후에는 열지 않음)
+     · 기록 탭: 「등록」 → 읽은 책으로 담기 / 빌린·찜: 찜한 책·빌린 책 / 통계·설정: 읽은 책 */
   $('fabScan').addEventListener('click', () => {
     if (Date.now() < FAB.blockClick) return;
     openItem({ status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' });

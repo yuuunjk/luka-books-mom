@@ -57,13 +57,7 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .pane.scroll{overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;display:block;padding-bottom:70px}
 .pane.scroll::-webkit-scrollbar{width:0}
 
-/* quick register */
-.quick{display:flex;gap:10px;margin-top:2px;flex:none}
-.qbtn{flex:1;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:7px;
-  font-size:13.5px;font-weight:700;letter-spacing:-0.02em}
-.qbtn svg{width:18px;height:18px;flex:none}
-.qbtn.primary{background:var(--accent);color:#FFF9EE;box-shadow:0 3px 8px rgba(111,83,51,.18)}
-.qbtn.sec{background:var(--surface);border:1px solid var(--line);color:var(--ink);box-shadow:0 1px 2px rgba(46,41,33,.03)}
+/* quick register removed (r5) — 플로팅 「등록」 버튼으로 통합 */
 
 /* card */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px rgba(46,41,33,.03)}
@@ -167,14 +161,17 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .lo-none{font-size:10.5px;color:var(--muted);margin-top:7px}
 
 /* ---------- tab bar ---------- */
-.fab-scan{position:absolute;right:16px;bottom:86px;z-index:60;height:44px;padding:0 14px 0 11px;border-radius:22px;
-  display:flex;align-items:center;gap:5px;background:var(--accent);color:#FFF9EE;font-size:11.5px;font-weight:700;
-  letter-spacing:-0.01em;box-shadow:0 6px 16px rgba(90,68,42,.26),inset 0 0 0 1px rgba(255,255,255,.12);
+.fab-scan{position:absolute;right:16px;bottom:86px;z-index:60;height:48px;padding:0 17px 0 14px;border-radius:24px;
+  display:flex;align-items:center;gap:6px;background:var(--accent);color:#FFF9EE;font-size:13.5px;font-weight:700;
+  letter-spacing:-0.01em;box-shadow:0 8px 20px rgba(90,68,42,.30),inset 0 0 0 1px rgba(255,255,255,.15);
   touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
-.fab-scan svg{width:17px;height:17px;flex:none;color:#FFF2DF}
+.fab-scan svg{width:19px;height:19px;flex:none;color:#FFF2DF}
+.fab-scan .ic-add{display:none}
+.fab-scan.is-reg .ic-find{display:none}
+.fab-scan.is-reg .ic-add{display:block}
 .fab-scan:active{transform:translateY(1px)}
 .fab-scan.dragging{transform:scale(1.06);cursor:grabbing;transition:none;
-  box-shadow:0 12px 24px rgba(90,68,42,.34),inset 0 0 0 1px rgba(255,255,255,.16)}
+  box-shadow:0 12px 26px rgba(90,68,42,.36),inset 0 0 0 1px rgba(255,255,255,.18)}
 .tabbar{flex:none;height:72px;padding:7px 10px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;
   background:rgba(255,252,246,.94);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted)}
@@ -252,18 +249,15 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 
 /* ---------- wish / library ---------- */
 .subline{font-size:10.5px;color:var(--muted);margin-top:4px;display:flex;align-items:center;gap:4px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wact{display:flex;gap:8px;align-items:stretch;margin-top:11px;flex:none}
-.wact .seg2{margin-top:0;flex:1;min-width:0}
-.addbook{flex:none;height:40px;padding:0 13px 0 11px;border-radius:13px;background:var(--accent);color:#FFF9EE;
-  font-size:12px;font-weight:700;display:flex;align-items:center;gap:4px;white-space:nowrap;
-  box-shadow:0 2px 6px rgba(111,83,51,.18)}
-.addbook svg{width:15px;height:15px;flex:none}
-.addbook:active{transform:translateY(1px)}
 .seg2{display:flex;background:#EDE5D5;border-radius:13px;padding:4px;margin-top:11px;height:40px;flex:none}
 .seg2 button{flex:1;border-radius:10px;font-size:12.5px;color:var(--ink-2);font-weight:500;display:flex;align-items:center;justify-content:center;gap:4px}
 .seg2 button b{font-size:11.5px;font-weight:500;color:var(--muted)}
 .seg2 button.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(46,41,33,.10)}
 .seg2 button.on b{color:var(--accent-deep);font-weight:700}
+/* 빌린·찜 탭 — 세그먼트가 한 줄 전체를 나눠 갖음 */
+.seg2.seg-full{width:100%}
+.seg2.seg-full button{flex:1 1 0;min-width:0;gap:5px;font-size:13px}
+.seg2.seg-full button b{font-size:12px}
 
 .wchips{display:flex;gap:6px;margin-top:10px;flex:none;overflow-x:auto;scrollbar-width:none}
 .wchips::-webkit-scrollbar{display:none}
@@ -477,7 +471,6 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 @media (max-height:700px){
   .hdr{padding:11px 18px 8px}
   h1{font-size:19.5px}
-  .qbtn{height:50px}
   .sum-num{font-size:25px}
   .plot{height:54px}
 }

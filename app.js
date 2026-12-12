@@ -1264,7 +1264,7 @@ function renderRec() {
 
   const box = $('recList');
   if (!list.length) {
-    box.innerHTML = '<div class="empty"><b>아직 담은 책이 없어요</b>바코드를 찍거나 검색해서 첫 책을 담아 보세요</div>';
+    box.innerHTML = '<div class="empty"><b>아직 담은 책이 없어요</b>오른쪽 아래 「등록」을 눌러 바코드로 찍거나 검색해서 첫 책을 담아 보세요</div>';
   } else {
     const LIMIT = 24;
     const shown = list.slice(0, LIMIT);
@@ -1475,7 +1475,7 @@ function renderWish() {
   const demoNote = isDemo() ? '<div class="hint" style="margin:9px 0 0">예시 기록이에요 · 첫 책을 담으면 사라져요</div>' : '';
   if (!list.length) {
     box.innerHTML = demoNote + '<div class="empty"><b>' + (seg === 'wish' ? '찜한 책이 없어요' : '빌린 책이 없어요') + '</b>' +
-      (seg === 'wish' ? '검색으로 담거나 찜한 책에 빌린 책을 담아 보세요' : '찜한 책에서 「빌린 책 담기」를 눌러 보세요') + '</div>';
+      (seg === 'wish' ? '오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요' : '찜한 책에서 「빌린 책 담기」를 눌러 보세요') + '</div>';
     return;
   }
   box.innerHTML = demoNote + list.map(it => seg === 'wish' ? wishCardHtml(it) : lentCardHtml(it)).join('');

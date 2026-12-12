@@ -1704,7 +1704,7 @@ function removeCard(id) {
   renderCardModal();
 }
 
-const CARD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.4" width="18" height="13.2" rx="2.4"/><path d="M7 10.4h4.4M7 13.6h2.6"/><path d="M15.4 9.6v4.8M17.6 9.6v4.8"/></svg>';
+const CARD_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.2" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="6.7" y="4.6" width="1.1" height="14.8" rx="0.4"/><rect x="9.1" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="12.6" y="4.6" width="1.1" height="14.8" rx="0.4"/><rect x="15.0" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="18.6" y="4.6" width="2.2" height="14.8" rx="0.45"/></svg>';
 
 function openCards(id) {
   if (id) cardActive = id;
@@ -1738,8 +1738,7 @@ function renderCardModal() {
         '<div class="ce-ico">' + CARD_ICON + '</div>' +
         '<b>아직 등록한 회원증이 없어요</b>' +
         '<p>별명과 회원번호를 넣으면 여기서 바로 바코드를 띄워 대출기에 댈 수 있어요.</p>' +
-        '<div class="btnrow"><button type="button" class="btn sec" data-act="settings">설정에서 등록</button>' +
-        '<button type="button" class="btn pri" data-act="new">회원증 등록</button></div>' +
+        '<div class="btnrow"><button type="button" class="btn pri wide" data-act="new">회원증 등록</button></div>' +
       '</div>';
     if (hint) hint.textContent = '번호는 이 폰에만 저장돼요';
     return;
@@ -1800,13 +1799,6 @@ function wireCards() {
         renderCardModal();
         toast('회원증을 등록했어요');
       }
-    } else if (act === 'settings') {
-      closeSheet('sheetCards');
-      setTab('set');
-      setTimeout(() => {
-        const el = $('inCardName');
-        if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
-      }, 240);
     }
   });
 

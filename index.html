@@ -69,11 +69,7 @@
         </div>
       </section>
 
-      <div class="seg" id="recSeg">
-        <button type="button" class="on" data-k="read">읽은 책 <b id="segReadN">0</b></button>
-        <button type="button" data-k="lent">빌린 책 <b id="segLentN">0</b></button>
-        <button type="button" data-k="wish">찜한 책 <b id="segWishN">0</b></button>
-      </div>
+      <div class="reclab">읽은 책 <b id="segReadN">0</b>권</div>
 
       <div class="filters">
         <button type="button" class="fchip" id="sortBtn"><span id="sortLbl">최근 읽은 순</span>
@@ -93,9 +89,15 @@
 
     <!-- ================= 빌린·찜 ================= -->
     <section class="pane scroll" id="paneWish" hidden>
-      <div class="seg2" id="wishSeg">
-        <button type="button" class="on" data-k="wish">찜한 책 <b id="wishSegN">0</b></button>
-        <button type="button" data-k="lent">빌린 책 <b id="lentSegN">0</b></button>
+      <div class="wact">
+        <div class="seg2" id="wishSeg">
+          <button type="button" class="on" data-k="wish">찜한 책 <b id="wishSegN">0</b></button>
+          <button type="button" data-k="lent">빌린 책 <b id="lentSegN">0</b></button>
+        </div>
+        <button type="button" class="addbook" id="btnWishAdd" aria-label="새 책 담기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>책 담기</span>
+        </button>
       </div>
       <div class="wchips" id="wishChips">
         <button type="button" class="wchip on" data-f="all">전체 <span class="n" id="chipAllN">0</span></button>
@@ -235,6 +237,11 @@
     </section>
   </main>
 
+  <button type="button" class="fab-scan" id="fabScan" aria-label="바코드 찍기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8"/><path d="M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8"/><path d="M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16"/><path d="M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16"/><path d="M7 9v6M10.5 8.5v7M14 9v6M17 8.5v7"/></svg>
+    <span>바코드</span>
+  </button>
+
   <nav class="tabbar" id="tabbar">
     <button type="button" class="tab on" data-tab="rec">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.4 5.2 8.3 4.6 5.6 4.6c-.9 0-1.6.7-1.6 1.6v10.6c0 .9.7 1.6 1.6 1.6 2.7 0 4.8.6 6.4 1.9 1.6-1.3 3.7-1.9 6.4-1.9.9 0 1.6-.7 1.6-1.6V6.2c0-.9-.7-1.6-1.6-1.6-2.7 0-4.8.6-6.4 1.9z"/><path d="M12 6.5V20"/></svg></span><span>기록</span></button>
@@ -278,6 +285,7 @@
       <div id="findState" class="hint" style="margin-top:9px"></div>
       <div id="findList" style="margin-top:4px"></div>
 
+      <div class="dupnote" id="dupNote" hidden></div>
       <div id="itemForm" hidden>
         <div style="border-top:1px solid var(--line-soft);margin:12px 0 10px"></div>
         <div class="form-cover">

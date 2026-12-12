@@ -371,11 +371,11 @@ function saveSettings() {
 /* ---------- 화면 상태 ---------- */
 const ui = {
   tab: 'rec',
-  recSeg: 'read',
   sort: 'recent',
   genre: 'all',
   wishSeg: 'wish',
   wishFilter: 'all',
+  others: {},
   statsYear: String(new Date().getFullYear()),
   item: null,          /* 고치는 중인 책 {kind, item} */
   draft: null,
@@ -387,7 +387,7 @@ const ui = {
 function saveUi() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
-      tab: ui.tab, recSeg: ui.recSeg, sort: ui.sort, genre: ui.genre,
+      tab: ui.tab, sort: ui.sort, genre: ui.genre,
       wishSeg: ui.wishSeg, wishFilter: ui.wishFilter, statsYear: ui.statsYear
     }));
   } catch (e) {}
@@ -396,7 +396,6 @@ function loadUi() {
   try {
     const p = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
     if (p && ['rec', 'wish', 'stats', 'set'].includes(p.tab)) ui.tab = p.tab;
-    if (p && ['read', 'lent', 'wish'].includes(p.recSeg)) ui.recSeg = p.recSeg;
     if (p && ['recent', 'old', 'title', 'pages'].includes(p.sort)) ui.sort = p.sort;
     if (p && typeof p.genre === 'string') ui.genre = p.genre;
     if (p && ['wish', 'lent'].includes(p.wishSeg)) ui.wishSeg = p.wishSeg;
@@ -1236,8 +1235,6 @@ function renderRec() {
   $('goalBar').style.width = (goal ? Math.min(100, pct) : 0) + '%';
 
   $('segReadN').textContent = fmt(all.length);
-  $('segLentN').textContent = fmt(viewLent().length);
-  $('segWishN').textContent = fmt(viewWish().length);
 
   const sortName = { recent: '최근 읽은 순', old: '오래된 순', title: '제목 가나다', pages: '쪽수 많은 순' };
   $('sortLbl').textContent = sortName[ui.sort] || sortName.recent;
@@ -1310,27 +1307,111 @@ function badgeHtml(it) {
   if (s.state === 'no') return '<span class="wcount mute">대출중</span>';
   return '<span class="wcount mute">소장 없음</span>';
 }
-function libRowHtml(name, lib) {
-  if (!lib) return '<div class="librow"><span class="libname">' + name + '</span><span class="cal none">청구기호 확인</span><span class="st wait"><i></i>확인 전</span></div>';
+/* 🅰️ 영어책 청구기호 — 서가 A~Z 위치 눈금자
+   저자기호의 첫 영문자: 분류번호(843, 843.8) 뒤 `-` 다음 글자.
+   `843-P538l` → P, `F 843-B…` → B. 한글 저자기호(813.8-김64ㄴ)는 null → 눈금자 없음 */
+const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function callNoAlpha(callNo) {
+  const s = String(callNo || '').trim();
+  if (!s) return null;
+  let m = s.match(/\d{3}(?:\.\d+)?\s*[-–~]\s*([A-Za-z])/);
+  if (!m) m = s.match(/\d{3}(?:\.\d+)?\s+([A-Za-z])/);
+  if (!m) return null;
+  const ch = m[1].toUpperCase();
+  return ALPHA.indexOf(ch) >= 0 ? ch : null;
+}
+function alphaSpot(i) {
+  if (i === 0) return 'A(맨 앞) 자리';
+  if (i <= 3) return 'A(맨 앞) 근처';
+  if (i <= 8) return 'M(절반) 앞';
+  if (i <= 11) return 'M(절반) 바로 앞';
+  if (i === 12) return 'M(절반) 자리';
+  if (i <= 16) return 'M(절반) 바로 뒤';
+  if (i <= 20) return 'M(절반) 뒤';
+  if (i <= 24) return 'Z(끝) 앞';
+  return 'Z(끝) 자리';
+}
+function alphaBand(p) {
+  if (p <= 8) return '서가 맨 앞';
+  if (p < 35) return '서가 앞쪽';
+  if (p < 60) return '서가 중간';
+  if (p < 85) return '서가 뒤쪽';
+  return '서가 맨 끝';
+}
+function alphaRulerHtml(callNo, libName) {
+  const ch = callNoAlpha(callNo);
+  if (!ch) return '';
+  const idx = ALPHA.indexOf(ch);
+  const pct = Math.round(idx / 25 * 100);
+  const spot = alphaSpot(idx), band = alphaBand(pct);
+  const pinBelow = idx % 2 === 0;
+  let cells = '';
+  for (let i = 0; i < 26; i++) {
+    const top = i % 2 === 0;
+    cells += '<span class="ca-c' + (i === idx ? ' on' : '') + '">' +
+      (top ? '<span class="ca-l">' + ALPHA[i] + '</span>' : '<span class="ca-l"></span>') +
+      '<i class="ca-t"></i>' +
+      (top ? '<span class="ca-l"></span>' : '<span class="ca-l">' + ALPHA[i] + '</span>') +
+      '</span>';
+  }
+  const left = ((idx + 0.5) / 26 * 100).toFixed(3);
+  return (libName ? '<div class="ca-lib">' + esc(libName) + ' · 영어서가 위치</div>' : '') +
+    '<div class="ca" role="img" aria-label="영어책 서가 위치 · ' + esc(spot + ', ' + band + ' ' + pct + '퍼센트') + '">' +
+    '<span class="ca-pin' + (pinBelow ? ' dn' : '') + '" style="--x:' + left + '%"><b>' + ch + '</b></span>' +
+    '<div class="ca-cells">' + cells + '</div>' +
+    '</div>' +
+    '<p class="ca-note">' + esc(spot) + ' · 찾는 책 <b>' + ch + '</b>는 ' + esc(band) + ' <b>' + pct + '%</b></p>';
+}
+function loanStatusHtml(lib) {
+  if (!lib) return '<span class="st wait"><i></i>확인 전</span>';
   const loan = String(lib.loan || '');
-  let st = '<span class="st wait"><i></i>' + (loan ? esc(loan.slice(0, 8)) : '확인 전') + '</span>';
-  if (/대출가능/.test(loan)) st = '<span class="st ok"><i></i>대출가능</span>';
-  else if (/대출중|대출불가/.test(loan)) st = '<span class="st no"><i></i>대출중' + (lib.due ? ' · ' + esc(dueText(lib.due)) : '') + '</span>';
-  return '<div class="librow"><span class="libname">' + name + '</span><span class="cal">' + esc(lib.callNo || '청구기호 없음') + '</span>' + st + '</div>';
+  if (/대출가능/.test(loan)) return '<span class="st ok"><i></i>대출가능</span>';
+  if (/대출중|대출불가/.test(loan)) return '<span class="st no"><i></i>대출중' + (lib.due ? ' · ' + esc(dueText(lib.due)) : '') + '</span>';
+  return '<span class="st wait"><i></i>' + (loan ? esc(loan.slice(0, 8)) : '확인 전') + '</span>';
+}
+function libRowHtml(name, lib) {
+  if (!lib) return '<div class="srow2"><span class="sname">' + name + '</span><span class="scall none">청구기호 확인</span>' + loanStatusHtml(null) + '</div>';
+  const st = loanStatusHtml(lib);
+  const alpha = callNoAlpha(lib.callNo);
+  return '<div class="srow2"><span class="sname">' + name + '</span>' +
+    (lib.callNo ? '<span class="scall">' + esc(lib.callNo) + '</span>' : '<span class="scall none">청구기호 없음</span>') +
+    st + (alpha ? '<span class="ab">영어서가 <b>' + alpha + '</b></span>' : '') + '</div>';
+}
+/* 🏛️ 다른 서초구립도서관 — 작은도서관은 빼고(LIB_ALL 화이트리스트) 대출가능·청구기호를 함께 */
+function othersBlockHtml(d, compact, id) {
+  const list = (d && Array.isArray(d.others)) ? d.others : [];
+  const noneHere = !(d && (d.wj || d.bp));
+  if (!list.length) return noneHere ? '<div class="lo-none">잠원·반포에는 없어요</div>' : '';
+  const key = String(id || '');
+  const open = (key && ui.others && (key in ui.others)) ? !!ui.others[key] : noneHere;
+  const okN = list.filter(o => /대출가능/.test(o.loan || '')).length;
+  const rows = list.map(o => {
+    const alpha = callNoAlpha(o.callNo);
+    return '<div class="lo-row">' +
+      '<div class="lo-head"><b>' + esc(o.name) + '도서관</b>' + loanStatusHtml(o) + '</div>' +
+      '<div class="lo-call"><span class="cn">' + esc(o.callNo || '청구기호 없음') + '</span>' +
+        (alpha ? '<i class="lo-ab">영어서가 <b>' + alpha + '</b></i>' : '') +
+        (o.shelf ? '<i class="lo-sh">📍 ' + esc(o.shelf) + '</i>' : '') +
+      '</div></div>';
+  }).join('');
+  return '<div class="lo' + (open ? ' open' : '') + (compact ? ' compact' : '') + '">' +
+    '<button type="button" class="lo-toggle" data-act="others" data-id="' + esc(String(id || '')) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      '<span class="lo-t">🏛️ 다른 서초 도서관 ' + list.length + '곳 ' + (open ? '접기' : '보기') +
+        ' <em' + (okN ? '' : ' class="no"') + '>' + (okN ? '(대출가능 ' + okN + '곳)' : '(대출가능 없음)') + '</em></span>' +
+      '<i class="lo-ar">▾</i></button>' +
+    (open ? '<div class="lo-list">' + rows + '</div>' : '') +
+    '</div>';
 }
 function wishCardHtml(it) {
   const d = libDataOf(it);
   const s = loanStateOf(it);
-  const othersOk = s.others || [];
-  const othersLine = othersOk.length
-    ? '<div class="otherrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 0 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>타관 <b>' + othersOk.length + '곳</b> 대출가능 · ' + esc(othersOk.slice(0, 4).map(o => o.name).join('·')) + '</div>'
-    : (d && !d.wj && !d.bp ? '<div class="otherrow">잠원·반포에는 없어요</div>' : '');
+  const othersHtml = othersBlockHtml(d, true, it.id);
   return '<div class="wish" data-kind="wish" data-id="' + esc(it.id) + '">' +
     '<div class="wtop">' + coverHtml(it, 'wcov') +
       '<div class="wtxt"><div class="wtitle">' + esc(it.title) + '</div>' +
         '<div class="wsub">' + esc(it.author || '지은이 모름') + '<span class="gsep"></span>' + esc((GENRE_MAP[it.genre || guessGenre(null, it.title, 0)] || GENRE_MAP.etc).n) + '</div>' +
       '</div>' + badgeHtml(it) + '</div>' +
-    '<div class="libs">' + libRowHtml('잠원', d && d.wj) + libRowHtml('반포', d && d.bp) + othersLine + '</div>' +
+    '<div class="libs">' + libRowHtml('잠원', d && d.wj) + libRowHtml('반포', d && d.bp) + '</div>' + othersHtml +
     '<div class="wfoot">' +
       '<button type="button" class="mini solid" data-act="lend" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>빌린 책 담기</button>' +
       '<button type="button" class="mini line" data-act="lib" data-id="' + esc(it.id) + '">서초라이브러리 앱</button>' +
@@ -1588,6 +1669,70 @@ function openPick(title, options, current, cb) {
 }
 
 /* =========================================================
+   이미 담긴 책인지 — ISBN 또는 제목(+지은이)으로
+   ========================================================= */
+function titleKey(t) {
+  return String(t || '').toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]|〈[^〉]*〉/g, ' ')
+    .replace(/[^0-9a-z가-힣]/g, '');
+}
+function isbnCore(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  if (d.length === 13) return d.slice(3, 12);
+  if (d.length === 10) return d.slice(0, 9);
+  return '';
+}
+function recDupLabel(it) {
+  if (it.status === 'reading') return { mark: '📖', short: '읽는 중', label: '지금 읽는 책' };
+  if (isMonthDate(it.date)) return { mark: '✓', short: '읽은 책', label: '이미 읽은 책 · ' + dY(it.date) + '년 ' + Number(it.date.slice(5, 7)) + '월' };
+  if (!isExactDate(it.date)) return { mark: '✓', short: '읽은 책', label: '언젠가 읽은 책' };
+  const t = parseD(it.date);
+  return { mark: '✓', short: '읽은 책', label: '이미 읽은 책 · ' + t.getFullYear() + '.' + pad2(t.getMonth() + 1) + '.' + pad2(t.getDate()) };
+}
+function dupOf(book) {
+  if (!book) return null;
+  const t = titleKey(book.title), core = isbnCore(book.isbn);
+  if (!t && !core) return null;
+  const a = titleKey(book.author);
+  const self = ui.item || null;
+  const same = (kind, it) => {
+    if (self && self.id && self.kind === kind && it.id === self.id) return false;
+    const icore = isbnCore(it.isbn);
+    if (core && icore && icore === core) return true;
+    const it2 = titleKey(it.title);
+    if (!t || !it2) return false;
+    if (it2 === t) return true;
+    if (t.length >= 4 && (it2.indexOf(t) === 0 || t.indexOf(it2) === 0)) {
+      const b = titleKey(it.author);
+      if (a && b && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return true;
+    }
+    return false;
+  };
+  const rec = viewRecords().find(it => same('rec', it));
+  if (rec) { const L = recDupLabel(rec); return { kind: 'rec', item: rec, tone: 'read', mark: L.mark, short: L.short, label: L.label }; }
+  const lent = viewLent().find(it => same('lent', it));
+  if (lent) return { kind: 'lent', item: lent, tone: 'lent', mark: '📖', short: '빌린 책', label: '지금 빌린 책' + (isExactDate(lent.due) ? ' · 반납 ' + dueText(lent.due) : '') };
+  const wish = viewWish().find(it => same('wish', it));
+  if (wish) return { kind: 'wish', item: wish, tone: 'wish', mark: '🔖', short: '찜한 책', label: '이미 찜한 책' };
+  return null;
+}
+function dupChipHtml(book) {
+  const dp = dupOf(book);
+  return dp ? ' <span class="dupchip ' + dp.tone + '">' + dp.mark + ' ' + esc(dp.short) + '</span>' : '';
+}
+function renderDupNote() {
+  const box = $('dupNote');
+  if (!box) return;
+  const title = ($('fTitle').value || '').trim();
+  const isbn = normIsbn($('fIsbn').value || '');
+  const dp = (title || isbn) ? dupOf({ title: title, author: $('fAuthor').value, isbn: isbn }) : null;
+  if (!dp) { box.hidden = true; box.innerHTML = ''; return; }
+  box.className = 'dupnote ' + dp.tone;
+  box.hidden = false;
+  box.innerHTML = '<b>' + dp.mark + ' ' + esc(dp.label) + '</b><span>같은 책이 기록에 있어요</span>';
+}
+
+/* =========================================================
    책 담기 / 고치기
    ========================================================= */
 function blankDraft(status) {
@@ -1649,6 +1794,7 @@ function fillForm(d) {
   else { inp.type = 'date'; inp.value = ''; }
   document.querySelectorAll('[data-date]').forEach(b => b.classList.toggle('on', b.dataset.date === ui.dateMode));
   $('fDue').value = isExactDate(d.due) ? d.due : '';
+  renderDupNote();
 }
 function readForm() {
   const d = ui.draft;
@@ -1692,7 +1838,7 @@ async function findTitle() {
     $('findList').innerHTML = list.map((b, i) =>
       '<button type="button" class="srow" data-find="' + i + '">' + coverHtml(b, 'wcov') +
       '<div class="srow-t"><h4>' + esc(b.title) + '</h4><p>' + esc(b.author || '지은이 모름') + '</p>' +
-      '<div class="m">' + [b.publisher, b.total ? fmt(b.total) + '쪽' : '', b.isbn].filter(Boolean).join(' · ') + '</div></div>' +
+      '<div class="m">' + [b.publisher, b.total ? fmt(b.total) + '쪽' : '', b.isbn].filter(Boolean).join(' · ') + dupChipHtml(b) + '</div></div>' +
       '<span class="go">담기 ›</span></button>').join('');
     $('findList').dataset.cache = JSON.stringify(list.map(b => ({
       title: b.title, author: b.author, isbn: b.isbn, total: b.total, cover: b.cover,
@@ -1806,7 +1952,6 @@ function saveItem() {
 }
 function afterSave(msg, where) {
   saveStore();
-  ui.recSeg = 'read';
   closeSheet('sheetItem');
   if (where === 'wish' || where === 'lent') { ui.wishSeg = where; saveUi(); setTab('wish'); }
   else setTab('rec');
@@ -1863,10 +2008,9 @@ function openDetail(kind, id) {
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
       '<div class="detail-meta">' + badgeHtml(it) + '</div></div></div>';
     extra = '<div class="libs" style="margin-top:12px;border-top:1px solid var(--line-soft)">' + libRowHtml('잠원', d && d.wj) + libRowHtml('반포', d && d.bp) + '</div>';
-    const s = loanStateOf(it);
-    if (s.others && s.others.length) {
-      extra += '<div class="quote">' + s.others.map(o => esc(o.name) + ' ' + esc(o.callNo) + ' · ' + (esc(o.loan || '확인 전')) + (o.due ? ' (' + esc(dueText(o.due)) + ')' : '')).join('<br>') + '</div>';
-    }
+    const wjCall = (d && d.wj && d.wj.callNo) || '', bpCall = (d && d.bp && d.bp.callNo) || '';
+    extra += alphaRulerHtml(wjCall || bpCall, wjCall ? '잠원' : '반포');
+    extra += othersBlockHtml(d, false, it.id);
   } else {
     const due = dueInfo(it.due);
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
@@ -2485,15 +2629,6 @@ function wire() {
   /* 기록 탭 */
   $('btnScan').addEventListener('click', () => openItem({ scan: true, status: 'done' }));
   $('btnSearch').addEventListener('click', () => openItem({ status: 'done' }));
-  $('recSeg').addEventListener('click', e => {
-    const b = e.target.closest('button[data-k]');
-    if (!b) return;
-    const k = b.dataset.k;
-    if (k === 'read') { ui.recSeg = 'read'; saveUi(); renderAll(); return; }
-    ui.wishSeg = k === 'lent' ? 'lent' : 'wish';
-    saveUi();
-    setTab('wish');
-  });
   $('sortBtn').addEventListener('click', () => {
     openPick('정렬', [
       { v: 'recent', n: '최근 읽은 순' }, { v: 'old', n: '오래된 순' },
@@ -2516,6 +2651,16 @@ function wire() {
     setTimeout(() => { const el = $('inGoal'); if (el) { el.focus(); el.select && el.select(); } }, 140);
   });
   $('btnAll').addEventListener('click', openAll);
+  $('detailBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-act="others"]');
+    if (!b || !detailRef) return;
+    const key = detailRef.id;
+    const d = libDataOf(detailRef.item || {});
+    const noneHere = !(d && (d.wj || d.bp));
+    const open = (key in ui.others) ? !!ui.others[key] : noneHere;
+    ui.others[key] = !open;
+    openDetail(detailRef.kind, detailRef.id);
+  });
   $('allBody').addEventListener('click', e => {
     const row = e.target.closest('[data-kind]');
     if (row) { closeSheet('sheetAll'); openDetail(row.dataset.kind, row.dataset.id); }
@@ -2526,6 +2671,7 @@ function wire() {
   });
 
   /* 빌린·찜 */
+  $('btnWishAdd').addEventListener('click', () => openItem({ status: ui.wishSeg === 'lent' ? 'lent' : 'wish' }));
   $('wishSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]');
     if (!b) return;
@@ -2551,6 +2697,17 @@ function wire() {
     const act = e.target.closest('[data-act]');
     if (act) {
       const id = act.dataset.id;
+      if (act.dataset.act === 'others') {
+        const card = e.target.closest('.wish[data-id]');
+        const key = act.dataset.id || (card && card.dataset.id) || '';
+        const it = findAny('wish', key);
+        const d = libDataOf(it || {});
+        const noneHere = !(d && (d.wj || d.bp));
+        const open = (key in ui.others) ? !!ui.others[key] : noneHere;
+        ui.others[key] = !open;
+        renderWish();
+        return;
+      }
       if (act.dataset.act === 'lend') lendFromWish(id);
       else if (act.dataset.act === 'done') lentToDone(id);
       else if (act.dataset.act === 'lib') openLibraryApp(id);
@@ -2559,6 +2716,10 @@ function wire() {
     const card = e.target.closest('[data-kind]');
     if (card) openDetail(card.dataset.kind, card.dataset.id);
   });
+
+  /* 한 손 바코드 — 어느 탭에서든 */
+  $('fabScan').addEventListener('click', () => openItem({ scan: true, status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' }));
+  ['fTitle', 'fAuthor', 'fIsbn'].forEach(id => $(id).addEventListener('input', renderDupNote));
 
   /* 통계 */
   $('yrSel').addEventListener('change', e => {

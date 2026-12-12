@@ -1253,10 +1253,17 @@ function renderRec() {
   } else {
     const LIMIT = 24;
     const shown = list.slice(0, LIMIT);
-    box.innerHTML = (isDemo() ? '<div class="hint" style="margin:2px 0 6px">예시 기록이에요 · 첫 책을 담으면 사라져요</div>' : '') +
-      shown.map(rowHtml).join('');
+    box.innerHTML = shown.map(rowHtml).join('');
   }
   $('btnAll').innerHTML = '전체 ' + fmt(list.length) + '권 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+  const foot = $('recFoot');
+  foot.querySelectorAll('.demo-note').forEach(el => el.remove());
+  if (isDemo()) {
+    const n = document.createElement('div');
+    n.className = 'demo-note';
+    n.textContent = '예시 기록이에요 · 첫 책을 담으면 사라져요';
+    foot.appendChild(n);
+  }
 }
 function coverHtml(it, cls) {
   const c = cls || 'cov';
@@ -1416,7 +1423,7 @@ function renderStats() {
   const maxM = Math.max(1, ...months);
   const curM = (y === curY) ? now.getMonth() : 11;
   $('stPlot').innerHTML = months.map((n, i) => {
-    const h = n ? Math.max(4, Math.round(n / maxM * 62)) : 2;
+    const h = n ? Math.max(4, Math.round(n / maxM * 62)) : 0;
     return '<div class="bcol' + (i === curM ? ' on' : '') + '"><div class="bar" style="height:' + h + 'px"></div></div>';
   }).join('');
   $('stXrow').innerHTML = months.map((_, i) => '<span' + (i === curM ? ' class="on"' : '') + '>' + (i + 1) + '</span>').join('');
@@ -1487,7 +1494,7 @@ function renderStats() {
   $('yearNote').textContent = yl.length + '년 ' + fmt(totalYears) + '권';
   $('yPlot').innerHTML = yl.map(yy => {
     const n = byYear[yy] || 0;
-    const h = n ? Math.max(4, Math.round(n / yMax * 48)) : 2;
+    const h = n ? Math.max(4, Math.round(n / yMax * 48)) : 0;
     return '<div class="ycolb' + (yy === y ? ' on' : '') + '"><span class="yval">' + (n || '·') + '</span><div class="ybar" style="height:' + h + 'px"></div></div>';
   }).join('');
   $('yRow').innerHTML = yl.map(yy => '<span' + (yy === y ? ' class="on"' : '') + '>' + yy + '</span>').join('');
@@ -1642,6 +1649,17 @@ function fillForm(d) {
   else { inp.type = 'date'; inp.value = ''; }
   document.querySelectorAll('[data-date]').forEach(b => b.classList.toggle('on', b.dataset.date === ui.dateMode));
   $('fDue').value = isExactDate(d.due) ? d.due : '';
+}
+function readForm() {
+  const d = ui.draft;
+  if (!d) return;
+  d.title = ($('fTitle').value || '').trim();
+  d.author = ($('fAuthor').value || '').trim();
+  d.total = Math.round(Number($('fPages').value) || 0);
+  d.isbn = normIsbn($('fIsbn').value || '');
+  d.lang = $('fLang').value === 'en' ? 'en' : 'ko';
+  d.genre = GENRE_MAP[$('fGenre').value] ? $('fGenre').value : d.genre;
+  d.due = isExactDate($('fDue').value) ? $('fDue').value : d.due;
 }
 function applyBook(b) {
   const d = ui.draft;
@@ -2251,11 +2269,11 @@ function showLock(purpose) {
   const mode = purpose === 'setup' ? 'pattern' : (l.mode === 'pin' ? 'pin' : l.mode === 'pattern' ? 'pattern' : (canPat ? 'pattern' : 'pin'));
   setLockMode(mode);
   $('lockSub').textContent = purpose === 'setup' ? '새 패턴을 그려 주세요 (4개 이상 점)' : '잠금을 풀어 주세요';
-  $('lockModes').hidden = purpose === 'setup' || (l.mode !== 'both') || !(canPat && canPin);
+  $('lockModes').hidden = purpose === 'setup' || !canPat;
   $('lockCancel').hidden = purpose !== 'setup';
   document.querySelector('.lock-foot').textContent = purpose === 'setup'
-    ? '취소하려면 왼쪽 위 뒤로 가기를 눌러 주세요'
-    : '잠금을 잊으면 비상 비번 1004로 열 수 있어요';
+    ? '그만두기를 누르면 잠금을 바꾸지 않아요'
+    : '잠금을 잊었을 때를 위해 비상 비번이 따로 있어요';
 }
 function hideLock() {
   $('lockScreen').hidden = true;
@@ -2551,10 +2569,11 @@ function wire() {
 
   /* 설정 */
   $('btnSyncSave').addEventListener('click', async () => {
-    const url = ($('inSyncUrl').value || '').trim();
+    let url = ($('inSyncUrl').value || '').trim();
     const pass = ($('inPass').value || '').trim();
     if (!url) { toast('Apps Script 주소를 넣어 주세요'); $('inSyncUrl').focus(); return; }
-    if (!/^https:\/\//i.test(url)) { toast('https://로 시작하는 주소를 넣어 주세요'); return; }
+    if (!/^https?:\/\//i.test(url) && /^script\.google\.com/i.test(url)) url = 'https://' + url;
+    if (!/^https:\/\//i.test(url)) { toast('https://로 시작하는 앱 주소(/exec)를 넣어 주세요'); return; }
     setSyncUrl(url);
     setPass(pass);
     updateSyncBadge();
@@ -2641,12 +2660,15 @@ function wire() {
         applyBook(book);
         $('findState').textContent = '아래에서 확인하고 저장해 주세요';
         $('findList').innerHTML = '';
+        const fc = document.querySelector('#itemForm .form-cover');
+        if (fc && fc.scrollIntoView) fc.scrollIntoView({ block: 'center', behavior: 'smooth' });
       }
     } catch (err) {}
   });
   $('fStatus').addEventListener('click', e => {
     const b = e.target.closest('.chip[data-v]');
     if (!b) return;
+    readForm();
     ui.draft.status = b.dataset.v;
     fillForm(ui.draft);
   });
@@ -2666,6 +2688,7 @@ function wire() {
   $('btnToday').addEventListener('click', () => { $('fDate').value = todayISO(); });
   $('btnDue2w').addEventListener('click', () => { $('fDue').value = isoLocal(addDays(new Date(), 14)); });
   $('btnCoverFind').addEventListener('click', async () => {
+    readForm();
     const d = ui.draft;
     if (!d.title) { toast('제목을 먼저 적어 주세요'); return; }
     toast('표지를 찾는 중이에요…');
@@ -2760,6 +2783,7 @@ function lendFromWish(id) {
   const lib = s.wj ? 'wj' : (s.bp ? 'bp' : '');
   if (!s.d && !s.wj && !s.bp) { toast('대출 정보를 아직 확인하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); }
   const now = Date.now();
+  markGrave('wish', it);
   store.wish = store.wish.filter(x => x.id !== id);
   store.lent.push(normLent({
     id: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6),
@@ -2779,6 +2803,7 @@ function lentToDone(id) {
   const now = Date.now();
   const d = libDataOf(it);
   const pg = (d && ((d.wj && d.wj.pages) || (d.bp && d.bp.pages))) || 0;
+  markGrave('lent', it);
   store.lent = store.lent.filter(x => x.id !== id);
   store.records.push(normRecord({
     id: 'r' + now.toString(36) + Math.random().toString(36).slice(2, 6),

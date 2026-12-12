@@ -2,7 +2,7 @@
 
 엄마 폰에서 쓰는 **루카의 독서 기록 수첩**. 태블릿에서 쓰는 「루카의 서재」와 **같은 구글 시트·같은 Apps Script**를 그대로 이어받아, 폰에서 담고 고친 기록이 시트에도 그대로 저장됩니다.
 
-- 주소: <https://yuuunjk.github.io/luka-books-note/>
+- 주소: <https://yuuunjk.github.io/luka-books-mom/>
 - 판: **v1.0.0** (첫 정식 출시)
 - 화면: 412×915 세로에 맞춤 · 넓은 화면에서는 가운데 최대 480px
 
@@ -31,7 +31,7 @@
 
 ## 설치
 
-1. 폰 브라우저에서 <https://yuuunjk.github.io/luka-books-note/>를 엽니다.
+1. 폰 브라우저에서 <https://yuuunjk.github.io/luka-books-mom/>를 엽니다.
 2. 메뉴에서 **홈 화면에 추가**를 누르면 「루카의 서재 매니저」로 설치돼요.
 3. 설정에서 태블릿과 같은 Apps Script `/exec` 주소와 가족 동기화 암호를 넣고 **저장 후 동기화**를 누릅니다.
 

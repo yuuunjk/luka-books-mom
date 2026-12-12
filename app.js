@@ -1702,7 +1702,10 @@ function dupOf(book) {
     const it2 = titleKey(it.title);
     if (!t || !it2) return false;
     if (it2 === t) return true;
-    if (t.length >= 4 && (it2.indexOf(t) === 0 || t.indexOf(it2) === 0)) {
+    /* 앞부분만 같을 때는 지은이까지 비슷해야 하고, 뒤에 권수가 남아 있으면 다른 책으로 본다
+       (「푸른 사자 와니니」를 읽었는데 「푸른 사자 와니니 3」을 이미 읽은 책으로 잡지 않게) */
+    const [longer, shorter] = t.length > it2.length ? [t, it2] : [it2, t];
+    if (shorter.length >= 4 && longer.indexOf(shorter) === 0 && !/\d/.test(longer.slice(shorter.length))) {
       const b = titleKey(it.author);
       if (a && b && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return true;
     }

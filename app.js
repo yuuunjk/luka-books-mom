@@ -386,6 +386,7 @@ const ui = {
   tab: 'rec',
   sort: 'recent',
   genre: 'all',
+  query: '',
   wishSeg: 'wish',
   wishFilter: 'all',
   others: {},
@@ -1215,6 +1216,16 @@ function pageLabel(r) {
   if (r.status === 'reading' && total > 0 && read > 0 && read < total) return fmt(read) + '/' + fmt(total) + '쪽';
   return fmt(total || read) + '쪽';
 }
+/* r7 · 읽은 책 검색 — 제목·지은이, 대소문자·앞뒤 공백 무시 */
+function recQuery() {
+  return String(ui.query || '').replace(/^\s+|\s+$/g, '').toLowerCase();
+}
+function recMatch(r, q) {
+  if (!q) return true;
+  const t = String(r.title || '').toLowerCase();
+  const a = String(r.author || '').toLowerCase();
+  return t.indexOf(q) >= 0 || a.indexOf(q) >= 0;
+}
 function sortedRecords(list) {
   const arr = list.slice();
   const dateVal = r => isExactDate(r.date) ? r.date : (isMonthDate(r.date) ? r.date + '-00' : '');
@@ -1261,25 +1272,33 @@ function renderRec() {
   $('goalPct').textContent = goal ? pct + '%' : '—';
   $('goalBar').style.width = (goal ? Math.min(100, pct) : 0) + '%';
 
-  $('segReadN').textContent = fmt(all.length);
-
   const sortName = { recent: '최근 읽은 순', old: '오래된 순', title: '제목 가나다', pages: '쪽수 많은 순' };
   $('sortLbl').textContent = sortName[ui.sort] || sortName.recent;
   $('genreLbl').textContent = ui.genre === 'all' ? '전체 장르' : ((GENRE_MAP[ui.genre] || {}).n || '전체 장르');
 
   let list = all;
   if (ui.genre !== 'all') list = list.filter(r => r.genre === ui.genre);
+  const q = recQuery();
+  if (q) list = list.filter(r => recMatch(r, q));
   list = sortedRecords(list);
+
+  /* 검색 중에는 목록 머리도 「검색 결과 N권」 */
+  $('recLab').innerHTML = q
+    ? '검색 결과 <b>' + fmt(list.length) + '</b>권'
+    : '읽은 책 <b id="segReadN">' + fmt(all.length) + '</b>권';
 
   const box = $('recList');
   if (!list.length) {
-    box.innerHTML = '<div class="empty"><b>아직 담은 책이 없어요</b>오른쪽 아래 「등록」을 눌러 바코드로 찍거나 검색해서 첫 책을 담아 보세요</div>';
+    if (q) box.innerHTML = '<div class="empty"><b>검색 결과가 없어요</b>「' + esc(String(ui.query).replace(/^\s+|\s+$/g, '')) + '」에 맞는 책을 찾지 못했어요 · 다른 낱말로 찾아보세요</div>';
+    else if (ui.genre !== 'all') box.innerHTML = '<div class="empty"><b>이 장르에 담은 책이 없어요</b>위 「' + esc((GENRE_MAP[ui.genre] || {}).n || '') + '」 대신 다른 장르를 골라 보세요</div>';
+    else box.innerHTML = '<div class="empty"><b>아직 담은 책이 없어요</b>오른쪽 아래 「등록」을 눌러 바코드로 찍거나 검색해서 첫 책을 담아 보세요</div>';
   } else {
     const LIMIT = 24;
-    const shown = list.slice(0, LIMIT);
+    const shown = q ? list : list.slice(0, LIMIT);   /* 검색 중에는 일치하는 책을 접지 않고 모두 */
     box.innerHTML = shown.map(rowHtml).join('');
   }
   $('btnAll').innerHTML = '전체 ' + fmt(list.length) + '권 보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+  $('btnAll').hidden = !!q;
   const foot = $('recFoot');
   foot.querySelectorAll('.demo-note').forEach(el => el.remove());
   if (isDemo()) {
@@ -2287,8 +2306,10 @@ function openDetail(kind, id) {
 function openAll() {
   let list = viewRecords();
   if (ui.genre !== 'all') list = list.filter(r => r.genre === ui.genre);
+  const q = recQuery();
+  if (q) list = list.filter(r => recMatch(r, q));
   list = sortedRecords(list);
-  $('allH').textContent = '전체 ' + fmt(list.length) + '권';
+  $('allH').textContent = (q ? '검색 결과 ' : '전체 ') + fmt(list.length) + '권';
   $('allBody').innerHTML = list.length
     ? list.map(r => '<button type="button" class="srow" data-kind="rec" data-id="' + esc(r.id) + '">' + coverHtml(r, 'wcov') +
         '<div class="srow-t"><h4>' + esc(r.title) + '</h4><p>' + esc(r.author || '지은이 모름') + ' · ' + pageLabel(r) + '</p>' +
@@ -2918,6 +2939,20 @@ function wire() {
     setTimeout(() => { const el = $('inGoal'); if (el) { el.focus(); el.select && el.select(); } }, 140);
   });
   $('btnAll').addEventListener('click', openAll);
+
+  /* r7 · 읽은 책 검색창 — 입력하는 대로 거르고, × 로 지우기 */
+  const rsIn = $('recQuery'), rsX = $('recQueryClear');
+  const rsSync = () => {
+    ui.query = rsIn.value;
+    rsX.hidden = !rsIn.value;
+    renderRec();
+  };
+  if (rsIn) {
+    rsIn.addEventListener('input', rsSync);
+    rsIn.addEventListener('search', rsSync);
+    rsIn.addEventListener('keydown', e => { if (e.key === 'Escape') { rsIn.value = ''; rsSync(); } });
+    rsX.addEventListener('click', () => { rsIn.value = ''; rsSync(); rsIn.focus(); });
+  }
   $('detailBody').addEventListener('click', e => {
     const b = e.target.closest('[data-act="others"]');
     if (!b || !detailRef) return;

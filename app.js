@@ -14,6 +14,7 @@ const GENRES = [
   { k: 'picture', n: '그림책' },
   { k: 'science', n: '과학/자연' },
   { k: 'history', n: '역사/인물' },
+  { k: 'social',  n: '사회', c: '#7FAED8' },
   { k: 'comic',   n: '학습만화' },
   { k: 'etc',     n: '기타' }
 ];
@@ -153,22 +154,27 @@ function dayOfYear(d) {
 /* ---------- 장르 규칙 (태블릿 v3.2.0 r14와 같게) ---------- */
 const GENRE_T = {
   comic: /(만화|학습만화|코믹|카툰|Why\?|Who\?|who\?|살아남기|보물찾기|흔한남매|쿠키런|신비아파트|마법천자문|내일은 실험왕|내일은 발명왕)/i,
-  history: /(역사|한국사|세계사|인물|위인|삼국|고구려|백제|신라|가야|고려|조선|대한제국|일제|독립|임진왜란|병자호란|전쟁|왕조|대왕|장군|선비|문화유산|유물|유적|박물관|문명|신화|전통|한옥|한복|세종|이순신|정약용|김구|유관순|안중근|단군|주몽|을지문덕|강감찬|장영실|방정환|헬렌 켈러|에디슨|아인슈타인|퀴리|나이팅게일|간디|링컨|슈바이처|노벨|구달|파브르|다윈|뉴턴|갈릴레이|코페르니쿠스|파스퇴르|플레밍|허준|신사임당|율곡|퇴계|김정호|라이트 형제|미켈란젤로|레오나르도|모차르트|베토벤|선사|구석기|신석기|청동기|지리|지도로 보는|지도책|지도 여행|세계 지도|우리나라 지도|대통령|헌법|독도|궁궐|경복궁|창덕궁|창경궁|덕수궁|종묘|훈민정음|한글날|거북선|첨성대|석굴암|불국사|왕릉|고분)/,
+  history: /(역사|한국사|세계사|인물|위인|삼국|고구려|백제|신라|가야|고려|조선|대한제국|일제|독립|임진왜란|병자호란|전쟁|왕조|대왕|장군|선비|문화유산|유물|유적|박물관|문명|신화|전통|한옥|한복|세종|이순신|정약용|김구|유관순|안중근|단군|주몽|을지문덕|강감찬|장영실|방정환|헬렌 켈러|에디슨|아인슈타인|퀴리|나이팅게일|간디|링컨|슈바이처|노벨|구달|파브르|다윈|뉴턴|갈릴레이|코페르니쿠스|파스퇴르|플레밍|허준|신사임당|율곡|퇴계|김정호|라이트 형제|미켈란젤로|레오나르도|모차르트|베토벤|선사|구석기|신석기|청동기|대통령|독도|궁궐|경복궁|창덕궁|창경궁|덕수궁|종묘|훈민정음|한글날|거북선|첨성대|석굴암|불국사|왕릉|고분)/,
   historyStrong: /(인물|위인|역사|한국사|세계사|대왕|세종|이순신|정약용|김구|유관순|안중근|단군|주몽|을지문덕|강감찬|삼국|고구려|백제|신라|가야|고려|조선|대한제국|문화유산|박물관|궁궐|경복궁|창덕궁|창경궁|덕수궁)/,
-  science: /(과학|자연|동물|식물|우주|공룡|곤충|바다|지구|화산|날씨|로봇|컴퓨터|인공지능|수학|실험|발명|인체|우리 몸|몸속|몸의 비밀|심장|혈관|뼈와 근육|소화|면역|별자리|태양계|행성|생태|환경|기후|에너지|전기|자석|중력|미생물|원소|암석|광물|진화|공학)/
+  science: /(과학|자연|동물|식물|우주|공룡|곤충|바다|지구|화산|날씨|로봇|컴퓨터|인공지능|수학|실험|발명|인체|우리 몸|몸속|몸의 비밀|심장|혈관|뼈와 근육|소화|면역|별자리|태양계|행성|생태|환경|기후|에너지|전기|자석|중력|미생물|원소|암석|광물|진화|공학)/,
+  social: /(정치|경제|사회|문화|지리|지도|헌법|민주주의|화폐|돈(?!키호테)|법|국회|선거|시민|인권|세금|직업|사회주의|복지|노동)/
 };
 const GENRE_S = {
   comic: /comic|graphic novel|만화|학습만화|카툰/,
   history: /history|biography|역사|인물|위인|한국사|세계사/,
   science: /science|nature|natural|과학|자연|동물|식물|우주|공룡|지구|수학|곤충|바다/,
+  social: /social sciences|social studies|sociology|economics|politics|geography|government|civics|society|culture/,
   picture: /picture book|그림책/,
   story: /juvenile fiction|fiction|novel|동화|소설|동시|literary collections/
 };
 function genreFromKdc(kdc, title, total) {
-  const c = String(kdc || '').replace(/[^0-9.]/g, '').charAt(0);
+  const kk = String(kdc || '').replace(/[^0-9.]/g, '');
+  const c = kk.charAt(0);
+  const c2 = kk.slice(0, 2);
   const t = String(title || '');
   if (GENRE_T.comic.test(t)) return 'comic';
-  if (c === '9' || c === '3') return 'history';
+  if (c === '3' || c2 === '98') return 'social';   /* 300 사회과학 · 980 지리 (r6) */
+  if (c === '9') return 'history';
   if (c === '4' || c === '5') return 'science';
   if (c === '6') return 'comic';
   if (c === '8') {
@@ -184,8 +190,10 @@ function guessGenre(subjects, title, total) {
   if (GENRE_S.comic.test(s)) return 'comic';
   if (GENRE_T.history.test(t)) return 'history';
   if (GENRE_T.science.test(t)) return 'science';
+  if (GENRE_T.social.test(t)) return 'social';
   if (GENRE_S.history.test(s)) return 'history';
   if (GENRE_S.science.test(s)) return 'science';
+  if (GENRE_S.social.test(s)) return 'social';
   if (GENRE_S.picture.test(s)) return 'picture';
   if (GENRE_S.story.test(s)) return 'story';
   if (/그림책/.test(t)) return 'picture';

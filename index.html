@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>루카의 서재 매니저</title>
+<meta name="description" content="엄마 폰에서 루카의 독서 기록을 담고, 도서관 대출 여부를 확인하는 수첩">
+<meta name="theme-color" content="#F5F0E6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="루카의 서재 매니저">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="eyebrow"><span class="dot"></span><span id="hdDate">오늘</span></div>
+      <h1 id="hdTitle">루카의 서재 매니저</h1>
+      <div class="subline" id="hdSub" hidden></div>
+    </div>
+    <div class="hdr-r">
+      <button type="button" class="pill-sync" id="syncPill" title="시트 동기화">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 16.8 8.4 3.8 3.8 0 0 1 17.5 18"/><path d="m9.4 13.6 2 2 3.4-3.6"/></svg>
+        <span id="syncTxt">시트 동기화</span>
+      </button>
+      <select class="yr-sel" id="yrSel" hidden aria-label="연도 선택"></select>
+      <button type="button" class="icon-btn" id="wishRefresh" hidden aria-label="대출 정보 다시 확인">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.6 6"/><path d="M20 5v6h-6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= 기록 ================= -->
+    <section class="pane" id="paneRec">
+      <div class="quick">
+        <button type="button" class="qbtn primary" id="btnScan">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8"/><path d="M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8"/><path d="M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16"/><path d="M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16"/><path d="M7 9v6M10.5 8.5v7M14 9v6M17 8.5v7"/></svg>
+          바코드 찍기
+        </button>
+        <button type="button" class="qbtn sec" id="btnSearch">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.2"/><path d="m20 20-4.2-4.2"/></svg>
+          검색·직접 입력
+        </button>
+      </div>
+
+      <section class="card sum">
+        <div class="sum-cols">
+          <div class="sum-col">
+            <div class="sum-label">올해 <b id="sumYear">2026</b></div>
+            <div class="sum-num"><b id="sumYearN">0</b><span>권</span></div>
+            <div class="sum-sub" id="sumYearSub">0쪽 · 하루 0권</div>
+          </div>
+          <div class="sum-col">
+            <div class="sum-label">이번 달 <b id="sumMon">12월</b></div>
+            <div class="sum-num"><b id="sumMonN">0</b><span>권</span></div>
+            <div class="sum-sub" id="sumMonSub">0쪽 · 지난달 +0</div>
+          </div>
+        </div>
+        <div class="goal">
+          <div class="goal-top"><span id="goalLbl">올해 목표 0권</span><b id="goalPct">0%</b></div>
+          <div class="goal-track"><i id="goalBar" style="width:0%"></i></div>
+        </div>
+      </section>
+
+      <div class="seg" id="recSeg">
+        <button type="button" class="on" data-k="read">읽은 책 <b id="segReadN">0</b></button>
+        <button type="button" data-k="lent">빌린 책 <b id="segLentN">0</b></button>
+        <button type="button" data-k="wish">찜한 책 <b id="segWishN">0</b></button>
+      </div>
+
+      <div class="filters">
+        <button type="button" class="fchip" id="sortBtn"><span id="sortLbl">최근 읽은 순</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" class="fchip" id="genreBtn"><span id="genreLbl">전체 장르</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="list" id="recList"></div>
+      <div class="listfoot" id="recFoot"><button type="button" id="btnAll">
+        전체 0권 보기
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+      </button></div>
+    </section>
+
+    <!-- ================= 빌린·찜 ================= -->
+    <section class="pane scroll" id="paneWish" hidden>
+      <div class="seg2" id="wishSeg">
+        <button type="button" class="on" data-k="wish">찜한 책 <b id="wishSegN">0</b></button>
+        <button type="button" data-k="lent">빌린 책 <b id="lentSegN">0</b></button>
+      </div>
+      <div class="wchips" id="wishChips">
+        <button type="button" class="wchip on" data-f="all">전체 <span class="n" id="chipAllN">0</span></button>
+        <button type="button" class="wchip" data-f="avail">대출가능 <span class="n" id="chipAvailN">0</span></button>
+        <button type="button" class="wchip" data-f="wj">잠원</button>
+        <button type="button" class="wchip" data-f="bp">반포</button>
+      </div>
+      <div id="wishList"></div>
+      <div class="wishnote">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 8.4v.2M12 11.4v4.4"/></svg>
+        대출 여부는 서초구립도서관에서 24시간 동안 기억해요
+      </div>
+    </section>
+
+    <!-- ================= 통계 ================= -->
+    <section class="pane scroll" id="paneStats" hidden>
+      <section class="card s-card" style="margin-top:2px">
+        <div class="s-head"><span class="s-title" id="stYearTitle">올해 읽은 책</span><span class="s-note" id="stPrev">지난해 0권</span></div>
+        <div class="s-big"><b id="stYearN">0</b><span id="stYearMeta">권 · 0쪽</span><span class="delta same" id="stDelta">-</span></div>
+        <div class="chart">
+          <div class="plot" id="stPlot"></div>
+          <div class="xrow" id="stXrow"></div>
+        </div>
+        <div class="cap" id="stCap"></div>
+      </section>
+
+      <div class="card month-card">
+        <div class="mleft">
+          <div class="mlab2" id="mcLab">이번 달</div>
+          <div class="mnum"><b id="mcN">0</b><span>권</span></div>
+        </div>
+        <div class="msep"></div>
+        <div class="mmeta" id="mcMeta"><b>0쪽</b> · 지난달 0권<br>가장 많이 읽은 날 <b>-</b></div>
+        <div class="mright">
+          <div class="mlab2" id="mcRightLab">이번 주</div>
+          <div class="mval" id="mcRight">0<small>권</small></div>
+        </div>
+      </div>
+
+      <section class="card s-card">
+        <div class="s-head"><span class="s-title">한글 · 영어</span><span class="s-note" id="langNote">0권</span></div>
+        <div class="split" id="langSplit"><i style="width:0%;background:var(--accent)"></i><i style="width:0%;background:#C4AF8B"></i></div>
+        <div class="legend">
+          <div class="lg"><span class="sw" style="background:var(--accent)"></span><b id="langKo">한글 0권</b><span class="pct" id="langKoPct">0%</span></div>
+          <div class="lg"><span class="sw" style="background:#C4AF8B"></span><b id="langEn">영어 0권</b><span class="pct" id="langEnPct">0%</span></div>
+        </div>
+      </section>
+
+      <section class="card s-card">
+        <div class="s-head"><span class="s-title">장르 분포</span><span class="s-note" id="genreNote">0개 분야</span></div>
+        <div id="genreBars"></div>
+      </section>
+
+      <section class="card s-card">
+        <div class="s-head"><span class="s-title">연도별 누적</span><span class="s-note" id="yearNote">0년 0권</span></div>
+        <div class="yearbars">
+          <div class="yplot" id="yPlot"></div>
+          <div class="yrow" id="yRow"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ================= 설정 ================= -->
+    <section class="pane scroll" id="paneSet" hidden>
+      <section class="card set-card">
+        <div class="set-h">구글 시트 동기화
+          <span class="badge" id="syncBadge">미연동</span>
+        </div>
+        <p class="set-help">태블릿 <b>루카의 서재</b>와 <b>같은 Apps Script 주소(/exec)</b>와 <b>가족 동기화 암호</b>를 넣으면 읽은 책·빌린 책·찜한 책이 그대로 이어져요.</p>
+        <label class="fld"><span>Apps Script 주소</span>
+          <input class="in" id="inSyncUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <label class="fld"><span>가족 동기화 암호</span>
+          <input class="in" id="inPass" type="password" autocomplete="off" placeholder="태블릿에 넣은 암호와 같아요">
+        </label>
+        <div class="btnrow">
+          <button type="button" class="btn sec" id="btnSyncNow">지금 동기화</button>
+          <button type="button" class="btn pri" id="btnSyncSave">저장 후 동기화</button>
+        </div>
+        <div class="set-state" id="syncState"><span class="dot"></span><span id="syncStateTxt">아직 연동하지 않았어요</span></div>
+        <label class="swrow"><span>자동 동기화<small style="display:block;font-size:9.5px;color:var(--muted);font-weight:500;margin-top:2px">앱을 열 때와 기록을 바꿀 때 시트와 맞춰요</small></span>
+          <input type="checkbox" class="tgl" id="autoSync">
+        </label>
+      </section>
+
+      <section class="card set-card">
+        <div class="set-h">올해 목표 권수</div>
+        <p class="set-help">홈 위쪽 목표 막대에 쓰여요. 목표는 이 기기에 저장돼요.</p>
+        <label class="fld"><span>올해 목표</span>
+          <input class="in" id="inGoal" type="number" min="0" max="3000" step="10" inputmode="numeric" placeholder="예: 300">
+        </label>
+        <div class="btnrow"><button type="button" class="btn sec wide" id="btnGoalSave">목표 저장</button></div>
+      </section>
+
+      <section class="card set-card">
+        <div class="set-h">잠금 <span class="badge" id="lockBadge">꺼짐</span></div>
+        <p class="set-help">폰을 다른 사람이 봐도 기록이 보이지 않게 잠가요. <b>비상 비번 1004</b>는 잠금을 잊어도 늘 열려요.</p>
+        <label class="swrow" style="margin-top:8px;padding-top:0;border-top:0"><span>앱 잠금</span>
+          <input type="checkbox" class="tgl" id="lockOn">
+        </label>
+        <div class="lock-row"><span>비밀번호</span><b id="lockPinState">아직 없음</b>
+          <button type="button" class="tiny-btn" id="btnSetPin">바꾸기</button></div>
+        <div class="lock-row"><span>패턴</span><b id="lockPatState">아직 없음</b>
+          <button type="button" class="tiny-btn" id="btnSetPat">그리기</button></div>
+        <div class="lock-row"><span>잠금 풀기</span>
+          <select class="in" id="lockMode" style="height:32px;width:auto;font-size:11px;padding:0 28px 0 9px">
+            <option value="both">패턴·비번</option>
+            <option value="pin">비번만</option>
+            <option value="pattern">패턴만</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card set-card">
+        <div class="set-h">엑셀 일괄 등록</div>
+        <p class="set-help">표의 <b>제목·지은이·읽은 날짜·쪽수</b> 칸을 알아서 찾아 담아요. 엑셀(.xlsx·.xls)과 CSV 모두 돼요.</p>
+        <div class="btnrow"><button type="button" class="btn sec wide" id="btnExcel">엑셀·CSV 파일 고르기</button></div>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+      </section>
+
+      <section class="card set-card">
+        <div class="set-h">백업 · 내보내기</div>
+        <p class="set-help">이 폰에 있는 기록을 파일로 내려받아요. 시트와 상관없이 보관할 수 있어요.</p>
+        <div class="btnrow">
+          <button type="button" class="btn sec" id="btnBackupJson">전체 백업(JSON)</button>
+          <button type="button" class="btn sec" id="btnBackupCsv">읽은 책(CSV)</button>
+        </div>
+      </section>
+
+      <section class="card set-card">
+        <div class="set-h">앱 정보</div>
+        <div class="lock-row" style="margin-top:6px"><span>판</span><b id="verTxt">v1.0.0</b></div>
+        <div class="lock-row"><span>기록</span><b id="storeTxt">0권 · 찜 0 · 빌린 0</b></div>
+        <div class="btnrow"><button type="button" class="btn ghost wide" id="btnWebReload">최신 판으로 새로고침</button></div>
+      </section>
+      <div class="set-foot">루카의 서재 매니저 · 엄마 폰 수첩<br>기록은 이 폰에도, 구글 시트에도 저장돼요</div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button type="button" class="tab on" data-tab="rec">
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.4 5.2 8.3 4.6 5.6 4.6c-.9 0-1.6.7-1.6 1.6v10.6c0 .9.7 1.6 1.6 1.6 2.7 0 4.8.6 6.4 1.9 1.6-1.3 3.7-1.9 6.4-1.9.9 0 1.6-.7 1.6-1.6V6.2c0-.9-.7-1.6-1.6-1.6-2.7 0-4.8.6-6.4 1.9z"/><path d="M12 6.5V20"/></svg></span><span>기록</span></button>
+    <button type="button" class="tab" data-tab="wish">
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5h15l-1.3 8.2a1.6 1.6 0 0 1-1.6 1.3H7.4a1.6 1.6 0 0 1-1.6-1.3z"/><path d="M8.5 9.5 10.5 4.8M15.5 9.5 13.5 4.8"/><path d="M9.7 13v2.6M14.3 13v2.6"/></svg></span><span>빌린·찜</span></button>
+    <button type="button" class="tab" data-tab="stats">
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4.6M19 20v-6"/></svg></span><span>통계</span></button>
+    <button type="button" class="tab" data-tab="set">
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.11A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.11A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.11A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.11a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.11A1.7 1.7 0 0 0 19.4 15z"/></svg></span><span>설정</span></button>
+  </nav>
+</div>
+
+<!-- ================= 책 담기 / 수정 ================= -->
+<div class="sheet" id="sheetItem" hidden>
+  <div class="sheet-p">
+    <div class="sheet-h">
+      <h2 id="itemH">책 담기</h2>
+      <button type="button" class="sheet-x" data-close="sheetItem" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-b" id="itemBody">
+      <div class="search-top">
+        <input class="in" id="qTitle" type="search" enterkeyhint="search" placeholder="책 제목이나 지은이" autocomplete="off">
+        <button type="button" class="btn sec" id="btnFindTitle">찾기</button>
+      </div>
+      <div class="search-top" style="margin-top:7px">
+        <input class="in" id="qIsbn" type="text" inputmode="numeric" enterkeyhint="search" placeholder="ISBN 13자리" autocomplete="off">
+        <button type="button" class="btn sec" id="btnFindIsbn">ISBN</button>
+        <button type="button" class="btn pri" id="btnCam" aria-label="바코드 찍기" style="width:auto;padding:0 12px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px"><path d="M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8"/><path d="M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8"/><path d="M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16"/><path d="M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16"/><path d="M7 9v6M10.5 8.5v7M14 9v6M17 8.5v7"/></svg>
+        </button>
+      </div>
+      <div class="scan-box" id="scanBox" hidden>
+        <video id="camVideo" playsinline muted></video>
+        <div class="scan-frame" id="scanFrame" hidden></div>
+        <div class="scan-ph" id="scanPh">카메라를 켜는 중이에요…</div>
+      </div>
+      <div class="scan-note" id="scanNote" hidden></div>
+
+      <div id="findState" class="hint" style="margin-top:9px"></div>
+      <div id="findList" style="margin-top:4px"></div>
+
+      <div id="itemForm" hidden>
+        <div style="border-top:1px solid var(--line-soft);margin:12px 0 10px"></div>
+        <div class="form-cover">
+          <div class="wcov" id="fCovBox"><img id="fCov" alt="" hidden><span class="ph" id="fCovPh">📖</span></div>
+          <div class="ft">
+            <h3 id="fHeadT">새 책</h3>
+            <p id="fHeadS">표지·쪽수는 찾은 대로 채워요</p>
+            <button type="button" class="chg" id="btnCoverFind">표지 다시 찾기</button>
+          </div>
+        </div>
+        <label class="fld"><span>제목 *</span><input class="in" id="fTitle" type="text" autocomplete="off"></label>
+        <label class="fld"><span>지은이</span><input class="in" id="fAuthor" type="text" autocomplete="off"></label>
+        <div class="two">
+          <label class="fld"><span>쪽수</span><input class="in" id="fPages" type="number" inputmode="numeric" min="0" max="9999" placeholder="예: 120"></label>
+          <label class="fld"><span>ISBN</span><input class="in" id="fIsbn" type="text" inputmode="numeric" autocomplete="off" placeholder="없어도 돼요"></label>
+        </div>
+        <div class="fld"><span>담을 곳</span>
+          <div class="chiprow" id="fStatus">
+            <button type="button" class="chip on" data-v="done">읽은 책</button>
+            <button type="button" class="chip" data-v="reading">읽는 중</button>
+            <button type="button" class="chip" data-v="wish">찜한 책</button>
+            <button type="button" class="chip" data-v="lent">빌린 책</button>
+          </div>
+        </div>
+        <div class="fld" id="fDateWrap"><span>완독일</span>
+          <div class="two">
+            <input class="in" id="fDate" type="date">
+            <button type="button" class="btn sec" id="btnToday" style="height:40px">오늘</button>
+          </div>
+          <div class="chiprow" style="margin-top:6px">
+            <button type="button" class="chip on" data-date="day">날짜까지</button>
+            <button type="button" class="chip" data-date="month">월만 알아요</button>
+            <button type="button" class="chip" data-date="none">날짜 모름</button>
+          </div>
+        </div>
+        <div class="fld" id="fDueWrap" hidden><span>반납일</span>
+          <div class="two"><input class="in" id="fDue" type="date"><button type="button" class="btn sec" id="btnDue2w" style="height:40px">2주 뒤</button></div>
+        </div>
+        <div class="fld"><span>언어·장르</span>
+          <div class="two">
+            <select class="in" id="fLang"><option value="ko">한글책</option><option value="en">영어책</option></select>
+            <select class="in" id="fGenre"></select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-f">
+      <button type="button" class="btn ghost" data-close="sheetItem" style="flex:0 0 88px">닫기</button>
+      <button type="button" class="btn pri" id="btnSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 책 상세 ================= -->
+<div class="sheet" id="sheetDetail" hidden>
+  <div class="sheet-p">
+    <div class="sheet-h">
+      <h2>책 자세히</h2>
+      <button type="button" class="sheet-x" data-close="sheetDetail" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-b" id="detailBody"></div>
+    <div class="sheet-f">
+      <button type="button" class="btn danger" id="btnDelete" style="flex:0 0 84px">삭제</button>
+      <button type="button" class="btn sec" id="btnEdit">고치기</button>
+      <button type="button" class="btn pri" id="btnDetailDone" data-close="sheetDetail">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 전체 목록 ================= -->
+<div class="sheet" id="sheetAll" hidden>
+  <div class="sheet-p" style="height:88dvh">
+    <div class="sheet-h">
+      <h2 id="allH">전체 목록</h2>
+      <button type="button" class="sheet-x" data-close="sheetAll" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-b" id="allBody"></div>
+  </div>
+</div>
+
+<!-- ================= 선택 메뉴 ================= -->
+<div class="sheet" id="sheetPick" hidden>
+  <div class="sheet-p">
+    <div class="sheet-h">
+      <h2 id="pickH">고르기</h2>
+      <button type="button" class="sheet-x" data-close="sheetPick" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-b"><div class="pick" id="pickBody"></div></div>
+  </div>
+</div>
+
+<!-- ================= 확인 ================= -->
+<div class="sheet" id="sheetAsk" hidden>
+  <div class="sheet-p">
+    <div class="sheet-h"><h2 id="askH">확인</h2></div>
+    <div class="sheet-b"><div id="askBody" style="font-size:12.5px;line-height:1.65;color:var(--ink-2)"></div></div>
+    <div class="sheet-f">
+      <button type="button" class="btn sec" id="askNo">취소</button>
+      <button type="button" class="btn pri" id="askYes">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= 잠금 ================= -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-in">
+    <div class="lock-t">루카의 서재 매니저</div>
+    <div class="lock-s" id="lockSub">잠금을 풀어 주세요</div>
+    <div class="lock-modes" id="lockModes">
+      <button type="button" data-m="pattern" class="on">패턴</button>
+      <button type="button" data-m="pin">비밀번호</button>
+    </div>
+    <div id="lockPatWrap" hidden>
+      <div class="pat-box" id="lockPatBox">
+        <svg class="pat-svg" viewBox="0 0 236 236"><polyline id="lockPatLine" points=""></polyline></svg>
+        <div class="pat-grid">
+          <div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div>
+          <div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div>
+          <div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div><div class="pat-dot"><span></span></div>
+        </div>
+      </div>
+    </div>
+    <div id="lockPinWrap">
+      <div class="pin-dots" id="lockDots"><i></i><i></i><i></i><i></i></div>
+      <div class="lock-keypad" id="lockPad">
+        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+        <button type="button" class="kp-fn" data-k="clear">지움</button><button type="button" data-k="0">0</button><button type="button" class="kp-fn" data-k="del">←</button>
+      </div>
+      <input class="in" id="lockPinIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none" aria-label="비밀번호">
+    </div>
+    <button type="button" class="tiny-btn" id="lockCancel" style="margin-top:16px" hidden>그만두기</button>
+    <div class="lock-err" id="lockErr"></div>
+    <div class="lock-foot">잠금을 잊으면 비상 비번 1004로 열 수 있어요</div>
+  </div>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>

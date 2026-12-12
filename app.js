@@ -1155,6 +1155,11 @@ const TAB_ORDER = ['rec', 'wish', 'stats', 'set'];
 
 function setTab(t) {
   if (!TAB_ORDER.includes(t)) t = 'rec';
+  /* 설정만 잠근다 — 잠금이 켜져 있으면 설정 탭에 들어갈 때 한 번 물어본다 */
+  if (t === 'set' && settingsLockOn() && !settingsUnlocked) {
+    showLock('unlock', { then: 'set' });
+    return;
+  }
   ui.tab = t;
   saveUi();
   document.querySelectorAll('.tab').forEach(b => {
@@ -2681,11 +2686,17 @@ function exportCsv() {
    잠금 — 패턴 · 비밀번호 (비상 비번 1004)
    ========================================================= */
 const EMERGENCY_PW = '1004';
-let lockCtx = { mode: 'unlock', step: 0, tmp: '', pin: '' };
+/* 이번에 앱을 연 뒤 설정 잠금을 푼 적이 있는지 — 앱을 닫았다 다시 열면 다시 잠긴다 */
+let settingsUnlocked = false;
+function settingsLockOn() {
+  const l = SETTINGS.lock || {};
+  return !!(l.on && (l.pin || (l.pattern && l.pattern.length >= 4)));
+}
+let lockCtx = { mode: 'unlock', step: 0, tmp: '', pin: '', then: null };
 
-function showLock(purpose) {
+function showLock(purpose, opts) {
   const l = SETTINGS.lock;
-  lockCtx = { mode: purpose || 'unlock', step: 0, tmp: '', pin: '' };
+  lockCtx = { mode: purpose || 'unlock', step: 0, tmp: '', pin: '', then: (opts && opts.then) || null };
   $('lockErr').textContent = '';
   $('lockPinIn').value = '';
   updateLockDots(0);
@@ -2694,16 +2705,17 @@ function showLock(purpose) {
   const canPin = !!l.pin;
   const mode = purpose === 'setup' ? 'pattern' : (l.mode === 'pin' ? 'pin' : l.mode === 'pattern' ? 'pattern' : (canPat ? 'pattern' : 'pin'));
   setLockMode(mode);
-  $('lockSub').textContent = purpose === 'setup' ? '새 패턴을 그려 주세요 (4개 이상 점)' : '잠금을 풀어 주세요';
+  $('lockSub').textContent = purpose === 'setup' ? '새 패턴을 그려 주세요 (4개 이상 점)' : '설정 화면을 열려면 잠금을 풀어 주세요';
   $('lockModes').hidden = purpose === 'setup' || !canPat;
-  $('lockCancel').hidden = purpose !== 'setup';
+  $('lockCancel').hidden = false;
+  $('lockCancel').textContent = purpose === 'setup' ? '그만두기' : '닫기';
   document.querySelector('.lock-foot').textContent = purpose === 'setup'
     ? '그만두기를 누르면 잠금을 바꾸지 않아요'
     : '잠금을 잊었을 때를 위해 비상 비번이 따로 있어요';
 }
 function hideLock() {
   $('lockScreen').hidden = true;
-  lockCtx = { mode: 'unlock', step: 0, tmp: '', pin: '' };
+  lockCtx = { mode: 'unlock', step: 0, tmp: '', pin: '', then: null };
   $('lockErr').textContent = '';
   $('lockPinIn').value = '';
   updateLockDots(0);
@@ -2740,8 +2752,11 @@ function tryUnlock(pinOrPat, isPattern) {
     updateLockDots(0);
     return;
   }
+  const goSet = lockCtx.then === 'set';
+  settingsUnlocked = true;
   hideLock();
-  toast('잠금을 풀었어요');
+  toast('설정 잠금을 풀었어요');
+  if (goSet) setTab('set');
   renderAll();
 }
 function onPin(d) {
@@ -2779,6 +2794,7 @@ function setupPinStep(v) {
   }
   SETTINGS.lock.pin = v;
   SETTINGS.lock.on = true;
+  settingsUnlocked = true;
   saveSettings();
   hideLock();
   renderSettings();
@@ -2862,6 +2878,7 @@ function onPattern(code) {
     }
     SETTINGS.lock.pattern = code;
     SETTINGS.lock.on = true;
+    settingsUnlocked = true;
     saveSettings();
     hideLock();
     renderSettings();
@@ -3062,7 +3079,7 @@ function wire() {
       toast('먼저 비밀번호나 패턴을 정해 주세요');
       return;
     }
-    if (want) { SETTINGS.lock.on = true; saveSettings(); renderSettings(); toast('앱 잠금을 켰어요 · 다음에 열 때 물어봐요'); return; }
+    if (want) { SETTINGS.lock.on = true; settingsUnlocked = true; saveSettings(); renderSettings(); toast('설정 잠금을 켰어요 · 다음에 설정을 열 때 물어봐요'); return; }
     /* 끄기는 한 번 확인 */
     e.target.checked = true;
     const v = await askInput('잠금을 끌까요?', '지금 쓰는 ' + (SETTINGS.lock.pin ? '비밀번호' : '패턴') + ' 또는 비상 비번 1004를 넣어 주세요.', { type: 'password', inputmode: 'numeric', maxlength: 8, ok: '잠금 끄기' });
@@ -3072,7 +3089,7 @@ function wire() {
     SETTINGS.lock.on = false;
     saveSettings();
     renderSettings();
-    toast('앱 잠금을 껐어요');
+    toast('설정 잠금을 껐어요');
   });
   $('btnSetPin').addEventListener('click', async () => {
     const v = await askInput('비밀번호 정하기', '숫자 4자리를 넣어 주세요. 잠금을 잊어도 비상 비번 1004로 열 수 있어요.', { type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: '0000', ok: '다음' });
@@ -3417,11 +3434,10 @@ function init() {
   $('lockModes').hidden = true;
   setLockMode('pin');
   renderAll();
+  /* 앱은 잠그지 않는다 — 지난번에 설정 탭에 있었어도 잠금이 켜져 있으면 기록부터 연다 */
+  if (ui.tab === 'set' && settingsLockOn()) ui.tab = 'rec';
   setTab(ui.tab);
   wireFabDrag();
-  if (SETTINGS.lock.on && (SETTINGS.lock.pin || (SETTINGS.lock.pattern && SETTINGS.lock.pattern.length >= 4))) {
-    showLock('unlock');
-  }
   if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => syncBooks(true), 700);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

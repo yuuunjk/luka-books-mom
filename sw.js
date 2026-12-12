@@ -1,6 +1,6 @@
 /* 루카의 서재 매니저 · 오프라인 캐시 (앱 껍데기만 저장, 책·도서관 조회는 항상 네트워크)
-   v1.0.0 r1 — 첫 배포 */
-const CACHE = 'books-note-v1.0.0-r1';
+   v1.0.0 r2 — 앱 아이콘 교체 (엄마가 고른 책 위 수첩 아이콘) */
+const CACHE = 'books-note-v1.0.0-r2';
 const ASSETS = [
   './',
   './index.html',

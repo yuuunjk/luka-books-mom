@@ -41,6 +41,6 @@
 index.html   화면
 app.css      디자인 (부산단디고딕 300/500/700 · 베이지 #F5F0E6 / #FFFCF6)
 app.js       기록·동기화·도서/도서관 조회·통계·잠금
-sw.js        오프라인 캐시 (books-note-v1.0.0-r1)
+sw.js        오프라인 캐시 (books-note-v1.0.0-r2)
 manifest.json · icon-*.png · assets/ · covers/(예시 기록 표지)
 ```

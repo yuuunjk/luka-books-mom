@@ -162,16 +162,16 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 
 /* ---------- tab bar ---------- */
 .fab-scan{position:absolute;right:16px;bottom:86px;z-index:60;height:48px;padding:0 17px 0 14px;border-radius:24px;
-  display:flex;align-items:center;gap:6px;background:var(--accent);color:#FFF9EE;font-size:13.5px;font-weight:700;
-  letter-spacing:-0.01em;box-shadow:0 8px 20px rgba(90,68,42,.30),inset 0 0 0 1px rgba(255,255,255,.15);
+  display:flex;align-items:center;gap:6px;background:#D46B48;color:#FFFFFF;font-size:13.5px;font-weight:700;
+  letter-spacing:-0.005em;box-shadow:0 6px 18px rgba(192,90,56,.34),inset 0 0 0 1px rgba(255,255,255,.14);
   touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
-.fab-scan svg{width:19px;height:19px;flex:none;color:#FFF2DF}
+.fab-scan svg{width:19px;height:19px;flex:none;color:#FFFFFF}
 .fab-scan .ic-add{display:none}
 .fab-scan.is-reg .ic-find{display:none}
 .fab-scan.is-reg .ic-add{display:block}
-.fab-scan:active{transform:translateY(1px)}
-.fab-scan.dragging{transform:scale(1.06);cursor:grabbing;transition:none;
-  box-shadow:0 12px 26px rgba(90,68,42,.36),inset 0 0 0 1px rgba(255,255,255,.18)}
+.fab-scan:active{transform:translateY(1px);background:#C05A38}
+.fab-scan.dragging{transform:scale(1.06);cursor:grabbing;transition:none;background:#C05A38;
+  box-shadow:0 12px 26px rgba(192,90,56,.40),inset 0 0 0 1px rgba(255,255,255,.18)}
 .tabbar{flex:none;height:72px;padding:7px 10px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;
   background:rgba(255,252,246,.94);border-top:1px solid var(--line);backdrop-filter:blur(8px)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted)}

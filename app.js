@@ -129,6 +129,12 @@ function dueText(due) {
   const d = parseD(iso);
   return (d.getMonth() + 1) + '.' + pad2(d.getDate());
 }
+/* r14 — 반납일이 이상한 값이어도 날짜처럼 보이는 글자를 그대로 찍지 않는다 */
+function dueShortText(due) {
+  if (parseSyncDate(due)) return dueText(due) + ' 반납';
+  if (isMonthDate(due)) return (Number(String(due).slice(5, 7)) || '') + '월 반납';
+  return '반납일 모름';
+}
 function dueInfo(due) {
   const iso = parseSyncDate(due);
   if (!iso) return null;
@@ -479,7 +485,7 @@ function normLent(b) {
     isbn: normIsbn(b.isbn || '').slice(0, 13),
     cover: fixCover(b.cover),
     ar: normAr(b.ar),
-    lib: (b.lib === 'wj' || b.lib === 'bp' || b.lib === 'il') ? b.lib : '',
+    lib: normLib(b.lib),
     due: parseSyncDate(b.due) || '',
     createdAt: Number(b.createdAt) || Date.now(),
     updatedAt: Number(b.updatedAt) || Number(b.createdAt) || Date.now(),
@@ -849,8 +855,39 @@ const SEOCHO_OTHER = ['AC', 'AE', 'AF', 'AH', 'AI', 'AD', 'BB', 'BN'];
 const LIB_INFO = {
   wj: { code: 'BE', name: '잠원도서관', short: '잠원' },
   bp: { code: 'AA', name: '서초구립반포도서관', short: '반포' },
-  il: { code: '', name: '상호대차', short: '상호대차' }
+  il: { code: '', name: '상호대차', short: '상호대차' },
+  etc: { code: '', name: '기타', short: '기타' }
 };
+/* r14 — 빌린 책을 어느 도서관에서 빌렸는지 (태블릿 「루카의 서재」와 같은 시트 `lib` 칸)
+   저장값은 태블릿과 똑같이 wj · bp · il, 기타는 etc. 화면에는 잠원 · 반포 · 상호대차 · 기타로 보여 준다. */
+const LIB_CHOICES = [
+  { k: 'wj', n: '잠원' },
+  { k: 'bp', n: '반포' },
+  { k: 'il', n: '상호대차' },
+  { k: 'etc', n: '기타' }
+];
+/* 어떤 값이 들어와도 절대 터지지 않는 lib 정리 — 시트·다른 기기에서 온 모르는 값도 그대로 살려 둔다 */
+function normLib(v) {
+  const s = String(v == null ? '' : v).trim().replace(/[\u0000-\u001f]/g, '').slice(0, 12);
+  if (!s) return '';
+  const low = s.toLowerCase();
+  if (low === 'wj' || low === 'be' || s === '잠원' || s === '잠원도서관') return 'wj';
+  if (low === 'bp' || low === 'aa' || s === '반포' || s === '서초구립반포도서관') return 'bp';
+  if (low === 'il' || s === '상호대차') return 'il';
+  if (low === 'etc' || low === 'other' || s === '기타') return 'etc';
+  return s;
+}
+/* 배지에 쓸 이름 — 모르는 값이면 들어온 값을 그대로(잘라서) 보여 준다. 빈 값은 배지를 그리지 않는다 */
+function libLabel(v) {
+  const k = normLib(v);
+  if (!k) return '';
+  return (LIB_INFO[k] && LIB_INFO[k].short) || String(k).slice(0, 10);
+}
+function libLongName(v) {
+  const k = normLib(v);
+  if (!k) return '';
+  return (LIB_INFO[k] && LIB_INFO[k].name) || String(k).slice(0, 10);
+}
 const LIB_TTL = 24 * 60 * 60 * 1000;
 const libCodeName = code => (LIB_ALL.find(L => L.code === code) || { name: code }).name;
 const COVER_PLACEHOLDER = /no-image|no_image|noimg|no_img|blank\.gif|spacer|default_cover/i;
@@ -1667,6 +1704,7 @@ function othersBlockHtml(d, compact, id) {
     '</div>';
 }
 function wishCardHtml(it) {
+  it = it || {};
   const d = libDataOf(it);
   const s = loanStateOf(it);
   const othersHtml = othersBlockHtml(d, true, it.id);
@@ -1682,8 +1720,9 @@ function wishCardHtml(it) {
     '</div></div>';
 }
 function lentCardHtml(it, readSet) {
+  it = it || {};
   const due = dueInfo(it.due);
-  const libName = it.lib ? LIB_INFO[it.lib].short : '도서관';
+  const lib = libLabel(it && it.lib);
   const done = lentIsRead(it, readSet || readBookSet());
   const badge = due
     ? '<span class="wcount ' + (due.cls === 'over' ? 'mute' : (due.cls === 'soon' || due.cls === 'today' ? 'soon' : '')) + '">' + esc(due.label) + '</span>'
@@ -1691,7 +1730,9 @@ function lentCardHtml(it, readSet) {
   return '<div class="wish' + (done ? ' done' : '') + '" data-kind="lent" data-id="' + esc(it.id) + '">' +
     '<div class="wtop">' + coverHtml(it, 'wcov') +
       '<div class="wtxt"><div class="wtitle">' + esc(it.title) + '</div>' +
-        '<div class="wsub">' + esc(it.author || '지은이 모름') + '<span class="gsep"></span>' + esc(libName) + '<span class="gsep"></span>' + (it.due ? esc(dueText(it.due)) + ' 반납' : '반납일 모름') + '</div>' +
+        '<div class="wsub"><span class="wa">' + esc(it.author || '지은이 모름') + '</span>' +
+          (lib ? '<span class="gsep"></span><span class="libtag">🏛️ ' + esc(lib) + '</span>' : '') +
+          '<span class="gsep"></span><span>' + esc(dueShortText(it.due)) + '</span></div>' +
       '</div>' + badge + '</div>' +
     (done ? '<div class="rline"><span class="rdlbl">✓ 반납 예정 (다 읽음)</span></div>' : '') +
     '<div class="wfoot">' +
@@ -1729,7 +1770,25 @@ function renderWish() {
       (seg === 'wish' ? '오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요' : '찜한 책에서 「빌린 책 담기」를 눌러 보세요') + '</div>';
     return;
   }
-  box.innerHTML = demoNote + list.map(it => seg === 'wish' ? wishCardHtml(it) : lentCardHtml(it, readSet)).join('');
+  /* r14 — 카드 하나가 이상한 데이터로 터져도 빌린 책 목록 전체가 비지 않게 카드별로 막는다 */
+  box.innerHTML = demoNote + list.map(it => {
+    try {
+      return seg === 'wish' ? wishCardHtml(it) : lentCardHtml(it, readSet);
+    } catch (e) {
+      console.warn('카드를 그리지 못했어요', it, e);
+      return safeCardHtml(it, seg);
+    }
+  }).join('');
+}
+/* 데이터가 예상 밖이어도 제목·지은이만은 보여 주는 카드 (앱이 멈추지 않게) */
+function safeCardHtml(it, seg) {
+  const b = it && typeof it === 'object' ? it : {};
+  const kind = seg === 'wish' ? 'wish' : 'lent';
+  return '<div class="wish" data-kind="' + kind + '" data-id="' + esc(b.id) + '">' +
+    '<div class="wtop">' + coverHtml(b, 'wcov') +
+      '<div class="wtxt"><div class="wtitle">' + esc(b.title || '제목을 알 수 없는 책') + '</div>' +
+        '<div class="wsub"><span class="wa">' + esc(b.author || '지은이 모름') + '</span></div></div>' +
+      '<span class="wcount mute">확인 필요</span></div></div>';
 }
 
 /* ---------- 통계 탭 ---------- */
@@ -2246,9 +2305,11 @@ function fillForm(d) {
   arFillDraft();   /* r12: 영어책이면 내장 표에서 AR을 찾아 넣는다 */
   $('fGenre').innerHTML = GENRES.map(g => '<option value="' + g.k + '"' + (g.k === (d.genre || 'etc') ? ' selected' : '') + '>' + g.n + '</option>').join('');
   $('fStatus').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === d.status));
-  const dateWrap = $('fDateWrap'), dueWrap = $('fDueWrap');
+  const dateWrap = $('fDateWrap'), dueWrap = $('fDueWrap'), libWrap = $('fLibWrap');
   dateWrap.hidden = d.status === 'wish' || d.status === 'lent';
   dueWrap.hidden = d.status !== 'lent';
+  if (libWrap) libWrap.hidden = d.status !== 'lent';   /* r14 — 빌린 책일 때만 「어느 도서관인가요?」 */
+  syncLibChips();
   const inp = $('fDate');
   if (ui.dateMode === 'month') { inp.type = 'month'; inp.value = isMonthDate(d.date) ? d.date : ''; }
   else if (ui.dateMode === 'day') { inp.type = 'date'; inp.value = isExactDate(d.date) ? d.date : ''; }
@@ -2257,6 +2318,13 @@ function fillForm(d) {
   $('fDue').value = isExactDate(d.due) ? d.due : '';
   renderDupNote();
   renderDraftLib();
+}
+/* r14 — 도서관 칩: 하나 고르고, 고른 것을 다시 누르면 해제 */
+function syncLibChips() {
+  const box = $('fLib');
+  if (!box) return;
+  const cur = normLib(ui.draft && ui.draft.lib);
+  box.querySelectorAll('.chip[data-lib]').forEach(b => b.classList.toggle('on', b.dataset.lib === cur));
 }
 /* 🏛️ 책 담기 화면 — 이 책이 잠원·반포에 있나, 청구기호는? (결과에서 바로 확인) */
 function draftLibHtml(d) {
@@ -2407,7 +2475,7 @@ function saveItem() {
   if (status === 'lent') {
     const due = isExactDate($('fDue').value) ? $('fDue').value : '';
     const item = normLent(Object.assign({}, base, {
-      id: d.id || undefined, due: due, lib: d.lib || '',
+      id: d.id || undefined, due: due, lib: normLib(d.lib),
       createdAt: d.createdAt || now, updatedAt: now
     }));
     if (ui.item && ui.item.kind === 'lent') {
@@ -2527,8 +2595,8 @@ function openDetail(kind, id) {
   } else {
     const due = dueInfo(it.due);
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
-      '<div class="detail-meta"><span class="tag">' + esc(it.lib ? LIB_INFO[it.lib].short : '도서관') + '</span>' + (due ? '<span class="tag">' + esc(due.label) + '</span>' : '') + '</div></div></div>';
-    extra = '<div class="quote">' + (it.due ? esc(dateLongLabel(it.due)) + ' 반납' : '반납일을 모르겠어요') + '</div>';
+      '<div class="detail-meta">' + (libLabel(it.lib) ? '<span class="tag lib">🏛️ ' + esc(libLabel(it.lib)) + '</span>' : '') + (due ? '<span class="tag">' + esc(due.label) + '</span>' : '') + '</div></div></div>';
+    extra = '<div class="quote">' + (parseSyncDate(it.due) ? esc(dateLongLabel(parseSyncDate(it.due))) + ' 반납' : '반납일을 모르겠어요') + '</div>';
   }
   $('sheetDetail').querySelector('h2').textContent = demo ? '예시 기록' : '책 자세히';
   $('detailBody').innerHTML = head + meta + extra;
@@ -3406,6 +3474,15 @@ function wire() {
     readForm();
     ui.draft.status = b.dataset.v;
     fillForm(ui.draft);
+  });
+  /* r14 — 어느 도서관인가요? (빌린 책일 때만) */
+  if ($('fLib')) $('fLib').addEventListener('click', e => {
+    const b = e.target.closest('.chip[data-lib]');
+    if (!b) return;
+    readForm();
+    const v = normLib(b.dataset.lib);
+    ui.draft.lib = (normLib(ui.draft.lib) === v) ? '' : v;   /* 다시 누르면 해제 */
+    syncLibChips();
   });
   document.querySelectorAll('[data-date]').forEach(b => b.addEventListener('click', () => {
     const inp = $('fDate');

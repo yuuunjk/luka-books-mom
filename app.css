@@ -301,7 +301,11 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .wtxt{flex:1;min-width:0}
 .wtitle{font-size:14px;font-weight:700;letter-spacing:-0.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wsub{font-size:11px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsub .wa{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wsub>span{flex:none}
 .wsub .gsep{width:2px;height:2px;border-radius:50%;background:#CFC4B0;flex:none}
+/* r14 — 빌린 책 도서관 배지 (잠원 · 반포 · 상호대차 · 기타) */
+.libtag{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:5px;border:1px solid #E6D8C2;background:#F5EEE1;color:#7B6242;font-size:9.5px;font-weight:700;letter-spacing:-0.02em;line-height:1;white-space:nowrap}
 .wcount{flex:none;font-size:10px;font-weight:700;color:var(--ok);background:var(--ok-bg);padding:3px 7px;border-radius:5px;white-space:nowrap}
 .wcount.mute{color:var(--ink-2);background:#F1EADD}
 .wcount.soon{color:var(--accent-deep);background:var(--accent-soft)}
@@ -452,6 +456,7 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 .two>*{flex:1;min-width:0}
 .detail-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .detail-meta .tag{height:19px;font-size:10px}
+.detail-meta .tag.lib{background:#F5EEE1;border:1px solid #E6D8C2;color:#7B6242}
 .detail-big{display:flex;gap:14px;align-items:flex-start;margin-top:2px}
 .detail-big .wcov{width:66px;height:90px;border-radius:6px}
 .detail-big .dt{flex:1;min-width:0}

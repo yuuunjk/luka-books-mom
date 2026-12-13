@@ -306,6 +306,8 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .wsub .gsep{width:2px;height:2px;border-radius:50%;background:#CFC4B0;flex:none}
 /* r14 — 빌린 책 도서관 배지 (잠원 · 반포 · 상호대차 · 기타) */
 .libtag{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:5px;border:1px solid #E6D8C2;background:#F5EEE1;color:#7B6242;font-size:9.5px;font-weight:700;letter-spacing:-0.02em;line-height:1;white-space:nowrap}
+/* r16 — 빌린 책 카드의 AR 배지 (영어책 AR 지수) */
+.wish .wsub .artag{display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:5px;background:#E9EDE2;color:#5D6F50;font-size:9.5px;font-weight:700;font-style:normal;letter-spacing:-0.02em;line-height:1;white-space:nowrap;flex:none}
 .wcount{flex:none;font-size:10px;font-weight:700;color:var(--ok);background:var(--ok-bg);padding:3px 7px;border-radius:5px;white-space:nowrap}
 .wcount.mute{color:var(--ink-2);background:#F1EADD}
 .wcount.soon{color:var(--accent-deep);background:var(--accent-soft)}

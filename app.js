@@ -363,6 +363,7 @@ function arFillDraft() {
   const d = ui.draft;
   const wrap = $('fArWrap'), hint = $('fArHint');
   if (!wrap) return;
+  arBookFindLink(d);   /* r16 — AR BookFind 링크에 제목·지은이를 미리 넣어 둔다 */
   wrap.hidden = !(d && d.lang === 'en');
   if (!d || d.lang !== 'en') { if (hint) hint.hidden = true; return; }
   const show = (msg, miss) => {
@@ -373,25 +374,139 @@ function arFillDraft() {
     hint.innerHTML = msg;
   };
   if (!ARDB.map) {
-    if (ARDB.failed && Date.now() - ARDB.failed < 300000) { show('AR 내장 표를 불러오지 못했어요 · <b>AR BookFind</b>에서 확인해 주세요', true); return; }
+    /* 내장 표를 못 불러왔어도 서버가 있으면 서버에 물어본다 */
+    if (ARDB.failed && Date.now() - ARDB.failed < 300000) { arFindFromServer(d, show); return; }
     show('AR 내장 표를 불러오는 중이에요…', false);
     arLoad().then(() => { if (ui.draft) arFillDraft(); });
     return;
   }
   const got = lookupAR({ isbn: d.isbn, title: d.title, author: d.author });
   if (got && got.ar > 0) {
+    arfindSeq++;   /* 늦게 도착한 서버 응답이 이 값을 덮어쓰지 않게 */
     if (!(d.ar > 0) && $('fAr')) $('fAr').value = Number(got.ar).toFixed(1);
     show('📗 내장 표에서 찾았어요 · <b>AR ' + Number(got.ar).toFixed(1) + '</b>' + (got.how === 'series' ? ' (시리즈 기본값)' : '') + ' · 다르면 직접 고쳐 주세요', false);
     return;
   }
-  show('내장 표에 없는 책이에요 · <b>AR BookFind</b>에서 확인해 주세요', true);
+  /* 내장 표에 없다 → 서버(Apps Script)가 AR BookFind에서 찾아 본다 */
+  arFindFromServer(d, show);
+}
+/* 내장 표에 없는 책 — 서버에 부탁하고, 못 쓰면 예전처럼 링크 안내 */
+function arFindFromServer(d, show) {
+  if (!d || d.lang !== 'en') return;
+  const key = arfindKey({ isbn: d.isbn, title: d.title, author: d.author });
+  const miss = function () { show('내장 표에 없는 책이에요 · 아래 <b>AR BookFind에서 찾기</b>로 확인해 주세요', true); };
+  if (!arfindReady()) { arfindSeq++; miss(); return; }
+  /* 제목을 고치다 보면 조회가 여러 번 나간다 — 마지막 한 번만 반영한다 */
+  const seq = ++arfindSeq;
+  const needAr = !(d.ar > 0);   /* 물어볼 때 AR이 비어 있었는지 */
+  const apply = function (data) {
+    if (seq !== arfindSeq || ui.draft !== d) return;
+    if (!data || data.error) {
+      show(data && data.error === 'ar_unreachable'
+        ? 'AR BookFind에 지금 물어보지 못했어요 · 아래 링크로 확인해 주세요'
+        : '내장 표에 없는 책이에요 · 아래 <b>AR BookFind에서 찾기</b>로 확인해 주세요', true);
+      return;
+    }
+    if (!data.found || !(data.bl > 0)) {
+      show('AR BookFind에도 찾지 못했어요 · 아래 링크로 직접 확인해 주세요', true);
+      return;
+    }
+    const filled = needAr || d._arSrv === true;   /* 서버가 채운 값이면 다시 불렀을 때도 그대로 안내 */
+    if (needAr) {
+      d.ar = normAr(data.bl);
+      d._arSrv = true;
+      if ($('fAr')) $('fAr').value = Number(d.ar).toFixed(1);
+    }
+    /* 제목이 다르면 어느 책을 찾았는지 같이 보여 준다 — 다르면 직접 고칠 수 있게 */
+    const who = (data.title && flatQ(data.title) !== flatQ(d.title))
+      ? ' · 「' + esc(data.title) + '」' + (data.author ? ' (' + esc(data.author) + ')' : '')
+      : '';
+    show('🔍 AR BookFind에서 찾았어요 · <b>AR ' + Number(data.bl).toFixed(1) + '</b>' + who +
+      (filled ? ' · 다르면 직접 고쳐 주세요' : ' · AR을 직접 적어 두어서 그대로 뒀어요'), false);
+  };
+  const cached = arfindCached(key);
+  if (cached) { apply(cached); return; }
+  show('내장 표에 없는 책이에요 · <b>AR BookFind</b>에서 찾아보는 중…', false);
+  arfindAskOnce({ isbn: d.isbn, title: d.title, author: d.author }).then(data => {
+    if (!data) { if (seq === arfindSeq) miss(); return; }
+    if (!data.error) arfindSave(key, data);
+    apply(data);
+  }).catch(() => { if (seq === arfindSeq) miss(); });
+}
+/* =========================================================
+   🔍 AR BookFind 서버 자동 조회 (r16)
+   내장 표(data/ar-db.json)에 없는 영어책은 시트 Apps Script(v3.3.0 r28)의
+   `action:"api", op:"arfind"` 가 arbookfind.com에서 AR 지수(ATOS BL)를 찾아 준다.
+   시트를 연동하지 않았거나 옛 스크립트(unknown_action)면 예전처럼 링크 안내만 보여 준다.
+   찾은 결과는 30일 동안 이 기기에도 저장해 다시 묻지 않는다.
+   ========================================================= */
+let arfindSeq = 0;   /* 서버 조회 응답이 늦게 와도 마지막 것만 반영하게 하는 번호 */
+const ARFIND_KEY = 'luka.mgr.arfind.v1';
+const ARFIND_TTL = 30 * 24 * 60 * 60 * 1000;
+function arfindReady() { return syncConfigured() && SERVER_KEYS.ar !== false; }
+function arfindKey(o) {
+  o = o || {};
+  const isbn = normIsbn(o.isbn || '').slice(0, 13);
+  if (isbn.length === 13 || isbn.length === 10) return 'i:' + isbn;
+  return 't:' + flatQ(o.title).slice(0, 60) + '|' + flatQ(String(o.author || '').split(/[;,·/]/)[0]).slice(0, 20);
+}
+function arfindStore() {
+  try { const v = JSON.parse(localStorage.getItem(ARFIND_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+  catch (e) { return {}; }
+}
+function arfindCached(key) {
+  const all = arfindStore(), hit = all[key];
+  if (!hit || !hit.at || Date.now() - hit.at > ARFIND_TTL) return null;
+  return hit.d || null;
+}
+function arfindSave(key, data) {
+  try {
+    const all = arfindStore();
+    all[key] = { at: Date.now(), d: data || { found: false } };
+    const keys = Object.keys(all);
+    /* 300개가 넘으면 오래된 것부터 버린다 (localStorage를 가득 채우지 않게) */
+    if (keys.length > 300) {
+      keys.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)).slice(0, keys.length - 300).forEach(k => { delete all[k]; });
+    }
+    localStorage.setItem(ARFIND_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+/* 서버에 부탁 — 없으면 null, 못 부르면 { error } */
+async function arfindAsk(o) {
+  if (!arfindReady()) return null;
+  try {
+    const r = await serverApi_('arfind', { isbn: normIsbn(o.isbn || '').slice(0, 13), title: o.title || '', author: o.author || '' });
+    return (r && r.data) || { found: false };
+  } catch (e) {
+    const code = (e && e.code) || '';
+    /* 옛 스크립트(arfind 없음)면 더 부르지 않고, 링크 안내로 돌아간다 */
+    if (code === 'unknown_action') SERVER_KEYS.ar = false;
+    return { error: code || 'network' };
+  }
+}
+/* 같은 책을 두 번 묻지 않는다 — 화면을 다시 그리는 길이 겹쳐도 요청은 하나 */
+const arfindPending = {};
+function arfindAskOnce(o) {
+  const key = arfindKey(o);
+  if (arfindPending[key]) return arfindPending[key];
+  const p = arfindAsk(o).then(d => { delete arfindPending[key]; return d; },
+                                  e => { delete arfindPending[key]; throw e; });
+  arfindPending[key] = p;
+  return p;
+}
+/* AR BookFind 검색 링크 — 제목 + 지은이를 미리 넣어 준다 */
+function arBookFindLink(d) {
+  const link = $('btnArFind');
+  if (!link) return;
+  const q = [d && d.title, d && d.author].filter(Boolean).join(' ').trim();
+  link.href = 'https://www.arbookfind.com/Search' + (q ? '?q=' + encodeURIComponent(q) : '');
 }
 /* 이미 담긴 영어책의 빈 AR(과 `1쪽`으로 잘못 들어간 쪽수)을 내장 표로 채운다 */
 function arPagesBroken(r) { return !!r && (Number(r.total) || 0) <= 1 && (Number(r.pages) || 0) <= 1; }
 function arFillOne(r, now, noLangOK) {
-  /* 빌린 책은 언어 칸이 없다 — 영어 제목과만 맞으면 채운다 */
+  /* 빌린 책은 언어 칸이 비어 있을 수 있다 — 한글 제목이 아닌 책만 제목으로 맞춘다 */
   if (!r || r.deleted) return false;
-  if (r.lang !== 'en' && !(noLangOK && !r.lang)) return false;
+  if (r.lang !== 'en' && !(noLangOK && !r.lang && !isKo(r.title))) return false;
   const needAr = !(r.ar > 0), needPg = arPagesBroken(r);
   if (!needAr && !needPg) return false;
   const got = lookupAR({ isbn: r.isbn, title: r.title, author: r.author });
@@ -488,6 +603,9 @@ function normLent(b) {
     isbn: normIsbn(b.isbn || '').slice(0, 13),
     cover: fixCover(b.cover),
     ar: normAr(b.ar),
+    /* r16 — 빌린 책도 언어·장르를 기억한다 (빈 값은 '모름'으로 남겨 두고 화면에서 채운다) */
+    lang: b.lang === 'en' ? 'en' : (b.lang === 'ko' ? 'ko' : ''),
+    genre: GENRE_MAP[b.genre] ? b.genre : '',
     lib: normLib(b.lib),
     due: parseSyncDate(b.due) || '',
     /* r15 — 빌린 책도 쪽수를 기억한다 (담을 때 가져온 쪽수가 여기서 살아남아야 「다 읽었어요」 기록이 맞는다) */
@@ -733,6 +851,13 @@ function mergeShelf(kind, server) {
       if (!n.isbn && l.isbn) n.isbn = l.isbn;
       /* r15 — 시트가 아직 쪽수를 저장하지 않아도 이 폰에 있던 쪽수는 잃지 않는다 */
       if (!(n.pages > 0) && l.pages > 0) { n.pages = l.pages; if (!(n.total > 0)) n.total = l.total || l.pages; }
+      if (!(n.total > 0) && l.total > 0) n.total = l.total;
+      /* r16 — 시트가 아직 언어·장르·AR을 저장하지 않아도 이 폰 값은 지우지 않는다 */
+      if (kind === 'lent') {
+        if (!n.lang && l.lang) n.lang = l.lang;
+        if (!n.genre && l.genre) n.genre = l.genre;
+      }
+      if (!(n.ar > 0) && l.ar > 0) n.ar = l.ar;
       if (kind === 'lent' && !n.due && l.due) n.due = l.due;
     }
     out.push(n);
@@ -1043,7 +1168,7 @@ async function lookupLibrary(item, force) {
 /* =========================================================
    도서 정보 — 서초구립 · 국립중앙도서관(서버) · Google Books · Open Library · 카카오(서버)
    ========================================================= */
-let SERVER_KEYS = { nl: null, kakao: null };
+let SERVER_KEYS = { nl: null, kakao: null, ar: null };   /* ar: AR BookFind 조회(op arfind) 지원 여부 — 모르면 null */
 const nlReady = () => SERVER_KEYS.nl !== false;
 const kakaoReady = () => SERVER_KEYS.kakao !== false;
 async function serverApi_(op, params) {
@@ -1742,6 +1867,7 @@ function lentCardHtml(it, readSet) {
         '<div class="wsub"><span class="wa">' + esc(it.author || '지은이 모름') + '</span>' +
           (lib ? '<span class="gsep"></span><span class="libtag">🏛️ ' + esc(lib) + '</span>' : '') +
           (pg > 0 ? '<span class="gsep"></span><span>' + fmt(pg) + '쪽</span>' : '') +
+          (Number(it.ar) > 0 ? '<span class="gsep"></span><i class="artag">AR ' + Number(it.ar).toFixed(1) + '</i>' : '') +
           '<span class="gsep"></span><span>' + esc(dueShortText(it.due)) + '</span></div>' +
       '</div>' + badge + '</div>' +
     (done ? '<div class="rline"><span class="rdlbl">✓ 반납 예정 (다 읽음)</span></div>' : '') +
@@ -2304,7 +2430,12 @@ function openItem(opts) {
     d.kind = ui.item.kind;
     if (!(d.total > 0) && Number(d.pages) > 0) d.total = Number(d.pages);   /* r15 — 쪽수는 total 칸으로 보여 준다 */
     if (ui.item.kind === 'wish') d.status = 'wish';
-    if (ui.item.kind === 'lent') d.status = 'lent';
+    if (ui.item.kind === 'lent') {
+      d.status = 'lent';
+      /* r16 — 예전에 담아 언어·장르가 비어 있는 빌린 책은 제목으로 채워 폼을 연다 */
+      if (!d.lang) d.lang = isKo(d.title) ? 'ko' : 'en';
+      if (!d.genre) d.genre = 'etc';
+    }
   }
   ui.draft = d;
   ui.dateMode = isMonthDate(d.date) ? 'month' : (isExactDate(d.date) ? 'day' : 'none');
@@ -2514,6 +2645,7 @@ function saveItem() {
     const item = normLent(Object.assign({}, base, {
       id: d.id || undefined, due: due, lib: normLib(d.lib),
       total: total, pages: total,   /* r15 — 빌린 책도 쪽수를 기억한다 */
+      lang: lang, genre: genre,     /* r16 — 저장할 때 언어·장르를 빠뜨리지 않는다 */
       createdAt: d.createdAt || now, updatedAt: now
     }));
     if (ui.item && ui.item.kind === 'lent') {
@@ -2636,6 +2768,7 @@ function openDetail(kind, id) {
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
       '<div class="detail-meta">' + (libLabel(it.lib) ? '<span class="tag lib">🏛️ ' + esc(libLabel(it.lib)) + '</span>' : '') +
       (pg > 0 ? '<span class="tag">' + fmt(pg) + '쪽</span>' : '') +
+      (Number(it.ar) > 0 ? '<span class="tag">AR ' + Number(it.ar).toFixed(1) + '</span>' : '') +
       (due ? '<span class="tag">' + esc(due.label) + '</span>' : '') + '</div></div></div>';
     extra = '<div class="quote">' + (parseSyncDate(it.due) ? esc(dateLongLabel(parseSyncDate(it.due))) + ' 반납' : '반납일을 모르겠어요') + '</div>';
   }
@@ -3651,6 +3784,7 @@ function lendFromWish(id) {
   store.lent.push(normLent({
     id: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover, ar: it.ar,
+    lang: it.lang, genre: it.genre || guessGenre(null, it.title, pg),   /* r16 — 찜에서 넘길 때도 언어·장르를 이어받는다 */
     lib: lib, due: isoLocal(addDays(new Date(), 14)), total: pg, pages: pg,
     createdAt: now, updatedAt: now
   }));
@@ -3686,8 +3820,12 @@ function lentToDone(id) {
   store.records.push(normRecord({
     id: 'r' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover,
-    total: pg, pages: pg, status: 'done', lang: isKo(it.title) ? 'ko' : 'en',
-    genre: guessGenre(null, it.title, pg), date: todayISO(), createdAt: now, updatedAt: now
+    total: pg, pages: pg, status: 'done',
+    /* r16 — 빌린 책에 적어 둔 언어·장르·AR을 기록으로 그대로 이어받는다 */
+    lang: it.lang || (isKo(it.title) ? 'ko' : 'en'),
+    genre: it.genre || guessGenre(null, it.title, pg),
+    ar: normAr(it.ar),
+    date: todayISO(), createdAt: now, updatedAt: now
   }));
   saveStore();
   renderAll();

@@ -522,7 +522,8 @@ function arFindFromServer(d, show) {
    내장 표(data/ar-db.json)에 없는 영어책은 시트 Apps Script(v3.3.0 r28)의
    `action:"api", op:"arfind"` 가 arbookfind.com에서 AR 지수(ATOS BL)를 찾아 준다.
    시트를 연동하지 않았거나 옛 스크립트(unknown_action)면 예전처럼 링크 안내만 보여 준다.
-   찾은 결과는 30일 동안 이 기기에도 저장해 다시 묻지 않는다.
+   r18 — AR을 찾은 결과만 30일 동안 이 기기에 저장해 다시 묻지 않는다.
+   (못 찾음·접속 실패는 캐시하지 않는다 — 스크립트를 고쳐도 30일 동안 「못 찾음」으로 끝나던 문제)
    ========================================================= */
 let arfindSeq = 0;   /* 서버 조회 응답이 늦게 와도 마지막 것만 반영하게 하는 번호 */
 const ARFIND_KEY = 'luka.mgr.arfind.v1';
@@ -535,18 +536,33 @@ function arfindKey(o) {
   return 't:' + flatQ(o.title).slice(0, 60) + '|' + flatQ(String(o.author || '').split(/[;,·/]/)[0]).slice(0, 20);
 }
 function arfindStore() {
-  try { const v = JSON.parse(localStorage.getItem(ARFIND_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
-  catch (e) { return {}; }
+  try {
+    const v = JSON.parse(localStorage.getItem(ARFIND_KEY) || '{}');
+    const all = v && typeof v === 'object' ? v : {};
+    /* r18 — 예전에 「못 찾음」·AR 0으로 저장해 둔 실패 캐시는 읽는 자리에서 버린다.
+       서버를 최신으로 올려도 실패 캐시가 30일 남아 다시 물어보지 않던 문제의 원인 */
+    let dirty = false;
+    Object.keys(all).forEach(k => {
+      const d = all[k] && all[k].d;
+      if (!d || !d.found || !(d.bl > 0)) { delete all[k]; dirty = true; }
+    });
+    if (dirty) { try { localStorage.setItem(ARFIND_KEY, JSON.stringify(all)); } catch (e) {} }
+    return all;
+  } catch (e) { return {}; }
 }
 function arfindCached(key) {
   const all = arfindStore(), hit = all[key];
   if (!hit || !hit.at || Date.now() - hit.at > ARFIND_TTL) return null;
-  return hit.d || null;
+  const d = hit.d;
+  if (!d || !d.found || !(d.bl > 0)) return null;   /* r18 — 실패 결과는 캐시로 치지 않는다 */
+  return d;
 }
 function arfindSave(key, data) {
+  /* r18 — AR을 찾은 결과만 30일 캐시한다 (못 찾음·0은 저장하지 않아 다음에 다시 물어본다) */
+  if (!data || !data.found || !(data.bl > 0)) return;
   try {
     const all = arfindStore();
-    all[key] = { at: Date.now(), d: data || { found: false } };
+    all[key] = { at: Date.now(), d: data };
     const keys = Object.keys(all);
     /* 300개가 넘으면 오래된 것부터 버린다 (localStorage를 가득 채우지 않게) */
     if (keys.length > 300) {
@@ -607,6 +623,8 @@ function arFillOne(r, now, noLangOK) {
 }
 async function arBackfill(opts) {
   opts = opts || {};
+  /* r18 — 앱을 열 때 예전 AR 조회 실패 캐시(「못 찾음」)를 먼저 버린다 */
+  try { arfindStore(); } catch (e) {}
   await arLoad();
   if (!ARDB.map) return { filled: 0 };
   const now = Date.now();

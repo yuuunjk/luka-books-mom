@@ -1,0 +1,70 @@
+{
+ "sw": "books-v3.3.0-r30",
+ "lookup": [
+  {
+   "ar": 3.9,
+   "pages": 48,
+   "how": "title",
+   "from": "Harvey Slumfenburger's Christmas Present"
+  },
+  {
+   "ar": 3.9,
+   "pages": 48,
+   "how": "title",
+   "from": "Harvey Slumfenburger's Christmas Present"
+  },
+  {
+   "ar": 3.9,
+   "pages": 48,
+   "how": "title",
+   "from": "Harvey Slumfenburger's Christmas Present"
+  }
+ ],
+ "store": {
+  "rec": [
+   {
+    "id": "r1",
+    "ar": 3.9,
+    "total": 48
+   }
+  ],
+  "lent": [
+   {
+    "id": "h1",
+    "ar": 3.9,
+    "total": 48
+   }
+  ]
+ },
+ "cache": {},
+ "unit": {
+  "miss": false,
+  "zero": null,
+  "ok": {
+   "found": true,
+   "bl": 3.9,
+   "title": "Unit Ok"
+  },
+  "old_cached": null,
+  "after": [
+   "t:unit ok"
+  ]
+ },
+ "form": {
+  "ar": "3.9",
+  "hint": "📗 내장 표에서 찾았어요 · AR 3.9 · 다르면 직접 고쳐 주세요",
+  "shown": true
+ },
+ "sheet_shown": true,
+ "arSum": "평균 AR 3.9 · AR 확인 1권 / 영어책 1권",
+ "ovf": {
+  "w": 412,
+  "n": 0
+ },
+ "errs": [],
+ "ovf412": {
+  "w": 412,
+  "n": 0
+ },
+ "ok": true
+}

@@ -1,8 +1,12 @@
+# 검증용 스크린샷·스크립트·리포트는 올리지 않습니다.
+# (_r16_live_lent_ar_412.png 처럼 실제 빌린 책 제목·반납일·도서관이 그대로 찍혀 있습니다)
+_r*/
+_r*.py
+_r*.png
+_r*.json
+
+# 화면 캡처·측정용 임시 파일
 _shot_*.png
 _crop_*.png
+_crop_*.py
 _local_*.py
-_r5*/
-_r5_*.py
-_r7*/
-_r7_*.py
-_r14_probe.py

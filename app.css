@@ -287,6 +287,13 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .wchip .n{font-weight:700}
 
 .wish{margin-top:10px;padding:12px 13px 12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(46,41,33,.03);flex:none}
+/* v1.0.0 r11 — 빌린 책 중 이미 읽은 책(「읽었어요」에 있는 책) · 2안 그린 카드형
+   연한 세이지 카드 + 왼쪽 포인트 바 + 외곽선 라벨 `✓ 반납 예정 (다 읽음)` + 채운 세이지 `반납`
+   순서는 반납 임박순(D-day 오름차순) 그대로 — 다 읽은 책도 자리를 옮기지 않는다 */
+.wish.done{background:#F3F8EE;border-color:#DCEBDE;box-shadow:inset 4px 0 0 #8FB396;padding-left:16px}
+.rline{display:flex;align-items:center;margin-top:9px}
+.rdlbl{display:inline-flex;align-items:center;font-size:10px;font-weight:700;letter-spacing:-0.01em;line-height:1;padding:5px 9px;border-radius:999px;background:#FFFDF9;border:1px solid #6FA78A;color:#4E8266;white-space:nowrap}
+.mini.solid.ret{background:#6FA78A;color:#fff;box-shadow:0 4px 10px rgba(79,138,109,.22)}
 .wtop{display:flex;gap:10px;align-items:center}
 .wcov{width:40px;height:54px;border-radius:4px;overflow:hidden;flex:none;background:#E9DFCC;box-shadow:0 1px 3px rgba(46,41,33,.14);position:relative}
 .wcov img{width:100%;height:100%;object-fit:cover}

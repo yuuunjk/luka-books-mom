@@ -1147,6 +1147,42 @@ const viewRecords = () => isDemo() ? DEMO.records : store.records.filter(r => !r
 const viewWish = () => isDemo() ? DEMO.wish : store.wish.filter(x => !x.deleted);
 const viewLent = () => isDemo() ? DEMO.lent : store.lent.filter(x => !x.deleted);
 
+/* v1.0.0 r11 — 빌린 책이 이미 읽은 책인지
+   읽은 책(records)과 같은 책이면 다 읽은 것 — ① ISBN 일치 ② ISBN이 없거나 달라도
+   공백·괄호·구두점을 뺀 제목+지은이 일치 (읽는 중인 기록은 다 읽음으로 보지 않는다) */
+function flatKey(s) {
+  return String(s == null ? '' : s).toLowerCase()
+    .replace(/\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]|【[^【】]*】/g, '')
+    .replace(/[\s\u00a0]/g, '')
+    .replace(/[<>《》〈〉「」『』·・,，.．:：;；'"`´“”‘’~!?！？\/\\|_\-–—+=*&^%$#@]/g, '');
+}
+function readBookSet() {
+  const set = new Set(), isbns = new Set();
+  viewRecords().forEach(r => {
+    if (!r || r.deleted || r.status === 'reading') return;
+    set.add(flatKey(r.title) + '\u0001' + flatKey(r.author));
+    const isbn = normIsbn(r.isbn);
+    if (isbn) isbns.add(isbn);
+  });
+  return { keys: set, isbns: isbns };
+}
+function lentIsRead(b, readSet) {
+  if (!b) return false;
+  const isbn = normIsbn(b.isbn);
+  if (isbn && readSet.isbns.has(isbn)) return true;
+  return readSet.keys.has(flatKey(b.title) + '\u0001' + flatKey(b.author));
+}
+/* 🗓️ 반납 임박순 — 연체·D-day·D-1 … → 기한 없음 맨 뒤 (다 읽은 책도 뒤로 밀지 않는다) */
+function dueRank(it) {
+  return parseSyncDate(it && it.due) || '9999-99-99';
+}
+function byDue(a, b) {
+  const da = dueRank(a), db = dueRank(b);
+  if (da !== db) return da < db ? -1 : 1;
+  return (b.createdAt || 0) - (a.createdAt || 0);
+}
+const viewLentSorted = () => viewLent().slice().sort(byDue);
+
 /* =========================================================
    화면 그리기
    ========================================================= */
@@ -1468,24 +1504,28 @@ function wishCardHtml(it) {
       '<button type="button" class="mini line" data-act="lib" data-id="' + esc(it.id) + '">서초라이브러리 앱</button>' +
     '</div></div>';
 }
-function lentCardHtml(it) {
+function lentCardHtml(it, readSet) {
   const due = dueInfo(it.due);
   const libName = it.lib ? LIB_INFO[it.lib].short : '도서관';
+  const done = lentIsRead(it, readSet || readBookSet());
   const badge = due
     ? '<span class="wcount ' + (due.cls === 'over' ? 'mute' : (due.cls === 'soon' || due.cls === 'today' ? 'soon' : '')) + '">' + esc(due.label) + '</span>'
     : '<span class="wcount mute">반납일 모름</span>';
-  return '<div class="wish" data-kind="lent" data-id="' + esc(it.id) + '">' +
+  return '<div class="wish' + (done ? ' done' : '') + '" data-kind="lent" data-id="' + esc(it.id) + '">' +
     '<div class="wtop">' + coverHtml(it, 'wcov') +
       '<div class="wtxt"><div class="wtitle">' + esc(it.title) + '</div>' +
         '<div class="wsub">' + esc(it.author || '지은이 모름') + '<span class="gsep"></span>' + esc(libName) + '<span class="gsep"></span>' + (it.due ? esc(dueText(it.due)) + ' 반납' : '반납일 모름') + '</div>' +
       '</div>' + badge + '</div>' +
+    (done ? '<div class="rline"><span class="rdlbl">✓ 반납 예정 (다 읽음)</span></div>' : '') +
     '<div class="wfoot">' +
-      '<button type="button" class="mini solid" data-act="done" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>다 읽었어요</button>' +
+      (done
+        ? '<button type="button" class="mini solid ret" data-act="ret" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>반납</button>'
+        : '<button type="button" class="mini solid" data-act="done" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>다 읽었어요</button>') +
       '<button type="button" class="mini line" data-act="lib" data-id="' + esc(it.id) + '">서초라이브러리 앱</button>' +
     '</div></div>';
 }
 function renderWish() {
-  const wishAll = viewWish(), lentAll = viewLent();
+  const wishAll = viewWish(), lentAll = viewLentSorted();
   const seg = ui.wishSeg;
   const items = seg === 'wish' ? wishAll : lentAll;
   $('wishSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === seg));
@@ -1505,13 +1545,14 @@ function renderWish() {
   else if (ui.wishFilter === 'bp') list = items.filter(it => { const d = libDataOf(it); return !!(d && d.bp); });
 
   const box = $('wishList');
+  const readSet = readBookSet();   /* 한 번만 계산해 카드마다 넘긴다 */
   const demoNote = isDemo() ? '<div class="hint" style="margin:9px 0 0">예시 기록이에요 · 첫 책을 담으면 사라져요</div>' : '';
   if (!list.length) {
     box.innerHTML = demoNote + '<div class="empty"><b>' + (seg === 'wish' ? '찜한 책이 없어요' : '빌린 책이 없어요') + '</b>' +
       (seg === 'wish' ? '오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요' : '찜한 책에서 「빌린 책 담기」를 눌러 보세요') + '</div>';
     return;
   }
-  box.innerHTML = demoNote + list.map(it => seg === 'wish' ? wishCardHtml(it) : lentCardHtml(it)).join('');
+  box.innerHTML = demoNote + list.map(it => seg === 'wish' ? wishCardHtml(it) : lentCardHtml(it, readSet)).join('');
 }
 
 /* ---------- 통계 탭 ---------- */
@@ -3020,6 +3061,7 @@ function wire() {
       }
       if (act.dataset.act === 'lend') lendFromWish(id);
       else if (act.dataset.act === 'done') lentToDone(id);
+      else if (act.dataset.act === 'ret') lentReturn(id);
       else if (act.dataset.act === 'lib') openLibraryApp(id);
       return;
     }
@@ -3277,6 +3319,18 @@ function lendFromWish(id) {
   queueSync();
   toast('빌린 책에 담았어요 · 반납일은 2주 뒤로 두었어요');
   openItem({ item: { kind: 'lent', item: store.lent[store.lent.length - 1] }, status: 'lent' });
+}
+/* ✓ 반납 — 이미 읽은 책이라 읽은 기록은 건드리지 않고 빌린 목록에서만 뺀다 */
+function lentReturn(id) {
+  const it = viewLent().find(x => x.id === id);
+  if (!it) return;
+  if (isDemo()) { toast('예시 기록에서는 바꿀 수 없어요'); return; }
+  markGrave('lent', it);
+  store.lent = store.lent.filter(x => x.id !== id);
+  saveStore();
+  renderAll();
+  queueSync();
+  toast("'" + it.title + "' 반납했어요");
 }
 function lentToDone(id) {
   const it = viewLent().find(x => x.id === id);

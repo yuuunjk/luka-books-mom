@@ -343,6 +343,13 @@
             <select class="in" id="fGenre"></select>
           </div>
         </div>
+        <div class="fld" id="fArWrap" hidden><span>AR 지수 <em style="font-style:normal;color:var(--muted);font-weight:500">영어책만 · 모르면 비워 두세요</em></span>
+          <div class="two">
+            <input class="in" id="fAr" type="number" step="0.1" min="0.1" max="15" inputmode="decimal" placeholder="예: 2.7">
+            <a class="btn sec" id="btnArFind" href="https://www.arbookfind.com/Search" target="_blank" rel="noopener" style="height:40px;display:flex;align-items:center;justify-content:center;font-size:11px;text-decoration:none;white-space:nowrap">🔍 AR BookFind</a>
+          </div>
+          <div id="fArHint" hidden style="margin-top:6px;font-size:10.5px;line-height:1.45;font-weight:600;color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:5px 8px"></div>
+        </div>
       </div>
     </div>
     <div class="sheet-f">

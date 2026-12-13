@@ -243,6 +243,181 @@ function normAr(v) {
   return Math.round(Math.min(15, n) * 10) / 10;
 }
 
+/* =========================================================
+   📗 영어책 AR 내장 표 (v1.0.0 r12)
+   data/ar-db.json — 어린이 영어책 7,700여 권의 제목·지은이별 AR 지수와
+   주요 시리즈 48가지의 권별 AR 표. lookupAR ① ISBN ② 제목(+지은이) ③ 시리즈·권차 순.
+   ========================================================= */
+const ARDB_URL = 'data/ar-db.json';
+const ARDB = { map: null, titleMap: null, series: null, byIsbn: null, p: null };
+function arDeaccent(s) {
+  const v = String(s == null ? '' : s);
+  return v.normalize ? v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') : v;
+}
+function arNorm(s) {
+  return arDeaccent(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ').trim().replace(/^the /, '');
+}
+function arAuthorKey(s) {
+  const v = String(s == null ? '' : s).trim();
+  if (!v) return '';
+  const head = v.indexOf(',') >= 0 ? v.split(',')[0] : v.split(/\s+/).slice(-1)[0];
+  return arNorm(head);
+}
+function arTitleKeys(s) {
+  const raw = String(s == null ? '' : s);
+  const out = [];
+  const push = v => { if (v && v.length >= 3 && out.indexOf(v) < 0) out.push(v); };
+  push(arNorm(raw));
+  push(arNorm(raw.replace(/#\s*\d+/g, ' ')));
+  const mThe = raw.match(/^(.*),\s*(the|a|an)\s*$/i);
+  if (mThe) push(arNorm(mThe[2] + ' ' + mThe[1]));
+  const parts = raw.split(/[:：]/);
+  for (let i = 1; i < parts.length; i++) {
+    push(arNorm(parts[i].replace(/^\s*(?:book|vol\.?|volume)\s*\d+\s*[-–]?\s*/i, '')));
+  }
+  return out;
+}
+function arLoad() {
+  if (ARDB.p) return ARDB.p;
+  ARDB.p = fetch(ARDB_URL, { cache: 'force-cache' })
+    .then(res => res.json())
+    .then(db => {
+      ARDB.map = new Map();
+      ARDB.titleMap = new Map();
+      ARDB.byIsbn = Object.create(null);
+      (db.books || []).forEach(b => {
+        const lv = Number(b[2]) || 0;
+        if (!(lv > 0)) return;
+        const ent = { t: String(b[0] || ''), a: arAuthorKey(b[1]), lv: normAr(lv), p: Math.max(0, Math.round(Number(b[3]) || 0)) };
+        arTitleKeys(ent.t).forEach(k => {
+          const key = k + '|' + ent.a;
+          if (!ARDB.map.has(key)) ARDB.map.set(key, ent);
+          if (!ARDB.titleMap.has(k)) ARDB.titleMap.set(k, ent);
+        });
+      });
+      ARDB.series = (db.series || []).map(s => ({
+        k: (s.k || []).map(arNorm).filter(Boolean),
+        d: normAr(s.d),
+        v: s.v || {}
+      }));
+      return ARDB;
+    })
+    .catch(() => { ARDB.p = null; ARDB.failed = Date.now(); return ARDB; });
+  return ARDB.p;
+}
+function arSeriesVol(raw, kw) {
+  const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(esc.replace(/ /g, '\\s+') + '\\s*(?:#\\s*|book\\s*|vol\\.?\\s*|volume\\s*)?(\\d{1,2})\\b', 'i');
+  let m = raw.match(re);
+  if (!m) m = raw.match(/#\s*(\d{1,2})/);
+  if (!m) m = raw.match(/(\d{1,2})\s*(?:권|번째)/);
+  if (!m) m = raw.match(/\b(?:book|vol\.?|volume|no\.?)\s*(\d{1,2})\b/i);
+  return m ? String(Number(m[1])) : '';
+}
+function arSeriesMatch(title) {
+  if (!ARDB.series) return null;
+  const raw = String(title || '');
+  const k = arNorm(raw);
+  if (!k) return null;
+  for (const s of ARDB.series) {
+    for (const kw of s.k) {
+      if (k.indexOf(kw) < 0) continue;
+      const vol = arSeriesVol(raw, kw);
+      const lv = vol && s.v[vol] ? normAr(s.v[vol]) : s.d;
+      if (lv > 0) return { ar: lv, pages: 0, how: 'series' };
+    }
+  }
+  return null;
+}
+function lookupAR(o) {
+  o = o || {};
+  if (!ARDB.map) return null;
+  const isbn = normIsbn(o.isbn || '');
+  if (isbn && ARDB.byIsbn[isbn]) {
+    const e = ARDB.byIsbn[isbn];
+    return { ar: e.lv, pages: e.p, how: 'isbn' };
+  }
+  const keys = arTitleKeys(o.title || '');
+  const au = arAuthorKey(o.author || '');
+  if (au) {
+    for (const k of keys) {
+      const e = ARDB.map.get(k + '|' + au);
+      if (e) return { ar: e.lv, pages: e.p, how: 'title' };
+    }
+  }
+  for (const k of keys) {
+    const e = ARDB.titleMap.get(k);
+    if (e) return { ar: e.lv, pages: e.p, how: 'title' };
+  }
+  return arSeriesMatch(o.title);
+}
+/* 담기·고치기 화면의 AR 칸을 내장 표로 채우고 안내를 보여 준다 */
+function arFillDraft() {
+  const d = ui.draft;
+  const wrap = $('fArWrap'), hint = $('fArHint');
+  if (!wrap) return;
+  wrap.hidden = !(d && d.lang === 'en');
+  if (!d || d.lang !== 'en') { if (hint) hint.hidden = true; return; }
+  const show = (msg, miss) => {
+    if (!hint) return;
+    hint.hidden = false;
+    hint.style.color = miss ? 'var(--accent-deep)' : 'var(--ok)';
+    hint.style.background = miss ? 'var(--accent-soft)' : 'var(--ok-bg)';
+    hint.innerHTML = msg;
+  };
+  if (!ARDB.map) {
+    if (ARDB.failed && Date.now() - ARDB.failed < 300000) { show('AR 내장 표를 불러오지 못했어요 · <b>AR BookFind</b>에서 확인해 주세요', true); return; }
+    show('AR 내장 표를 불러오는 중이에요…', false);
+    arLoad().then(() => { if (ui.draft) arFillDraft(); });
+    return;
+  }
+  const got = lookupAR({ isbn: d.isbn, title: d.title, author: d.author });
+  if (got && got.ar > 0) {
+    if (!(d.ar > 0) && $('fAr')) $('fAr').value = Number(got.ar).toFixed(1);
+    show('📗 내장 표에서 찾았어요 · <b>AR ' + Number(got.ar).toFixed(1) + '</b>' + (got.how === 'series' ? ' (시리즈 기본값)' : '') + ' · 다르면 직접 고쳐 주세요', false);
+    return;
+  }
+  show('내장 표에 없는 책이에요 · <b>AR BookFind</b>에서 확인해 주세요', true);
+}
+/* 이미 담긴 영어책의 빈 AR(과 `1쪽`으로 잘못 들어간 쪽수)을 내장 표로 채운다 */
+function arPagesBroken(r) { return !!r && (Number(r.total) || 0) <= 1 && (Number(r.pages) || 0) <= 1; }
+function arFillOne(r, now, noLangOK) {
+  /* 빌린 책은 언어 칸이 없다 — 영어 제목과만 맞으면 채운다 */
+  if (!r || r.deleted) return false;
+  if (r.lang !== 'en' && !(noLangOK && !r.lang)) return false;
+  const needAr = !(r.ar > 0), needPg = arPagesBroken(r);
+  if (!needAr && !needPg) return false;
+  const got = lookupAR({ isbn: r.isbn, title: r.title, author: r.author });
+  if (!got) return false;
+  let mine = false;
+  if (needAr && got.ar > 0) { r.ar = normAr(got.ar); mine = true; }
+  if (needPg && got.pages > 0) {
+    r.total = got.pages;
+    if (r.status !== 'reading') r.pages = got.pages;
+    mine = true;
+  }
+  if (mine) r.updatedAt = now;
+  return mine;
+}
+async function arBackfill(opts) {
+  opts = opts || {};
+  await arLoad();
+  if (!ARDB.map) return { filled: 0 };
+  const now = Date.now();
+  let filled = 0;
+  store.records.forEach(r => { if (arFillOne(r, now)) filled++; });
+  store.wish.forEach(w => { if (arFillOne(w, now)) filled++; });
+  store.lent.forEach(b => { if (arFillOne(b, now, true)) filled++; });
+  if (filled) {
+    saveStore();
+    try { renderAll(); } catch (e) {}
+    queueSync();
+    if (!opts.quiet) toast(filled + '권의 영어책 AR을 채웠어요 📗');
+  }
+  return { filled: filled };
+}
+
 /* ---------- 기록 모양 (시트와 같은 칸) ---------- */
 const fixCover = u => (typeof u === 'string' ? u.trim().replace(/^http:\/\//i, 'https://') : '');
 function normTagList(t) {
@@ -621,6 +796,8 @@ async function syncBooks(silent) {
     }
     const changedWish = mergeShelf('wish', data.wishlist);
     const changedLent = mergeShelf('lent', data.borrowed);
+    /* r12: 동기화로 들어온 영어책의 빈 AR도 내장 표로 채운다 */
+    setTimeout(() => { arBackfill({ quiet: true }); }, 60);
     saveStore();
     setLastSync(Date.now());
     updateSyncBadge('ok');
@@ -2065,6 +2242,8 @@ function fillForm(d) {
   $('fPages').value = d.total || '';
   $('fIsbn').value = d.isbn || '';
   $('fLang').value = d.lang === 'en' ? 'en' : 'ko';
+  if ($('fAr')) $('fAr').value = d.ar > 0 ? Number(d.ar).toFixed(1) : '';
+  arFillDraft();   /* r12: 영어책이면 내장 표에서 AR을 찾아 넣는다 */
   $('fGenre').innerHTML = GENRES.map(g => '<option value="' + g.k + '"' + (g.k === (d.genre || 'etc') ? ' selected' : '') + '>' + g.n + '</option>').join('');
   $('fStatus').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === d.status));
   const dateWrap = $('fDateWrap'), dueWrap = $('fDueWrap');
@@ -2118,12 +2297,14 @@ function readForm() {
   d.total = Math.round(Number($('fPages').value) || 0);
   d.isbn = normIsbn($('fIsbn').value || '');
   d.lang = $('fLang').value === 'en' ? 'en' : 'ko';
+  d.ar = d.lang === 'en' ? normAr($('fAr') ? $('fAr').value : d.ar) : 0;
   d.genre = GENRE_MAP[$('fGenre').value] ? $('fGenre').value : d.genre;
   d.due = isExactDate($('fDue').value) ? $('fDue').value : d.due;
 }
 function applyBook(b) {
   const d = ui.draft;
   if (!b) return;
+  if (b.title && b.title !== d.title) d.ar = normAr(b.ar);   /* 다른 책으로 바뀌면 이전 책의 AR은 버린다 */
   d.title = b.title || d.title;
   d.author = b.author || d.author;
   d.isbn = b.isbn || d.isbn;
@@ -2204,7 +2385,7 @@ function saveItem() {
   const now = Date.now();
   const base = {
     title: title.slice(0, 90), author: author.slice(0, 70), isbn: isbn,
-    cover: d.cover || '', ar: normAr(d.ar)
+    cover: d.cover || '', ar: lang === 'en' ? normAr($('fAr') ? $('fAr').value : d.ar) : 0
   };
 
   if (status === 'wish') {
@@ -2315,6 +2496,7 @@ function openDetail(kind, id) {
   if (kind === 'rec') {
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
       '<div class="detail-meta"><span class="tag">' + (it.lang === 'en' ? '영어' : '한글') + '</span><span class="tag genre">' + esc((GENRE_MAP[it.genre] || GENRE_MAP.etc).n) + '</span>' +
+      (it.lang === 'en' && it.ar > 0 ? '<span class="tag">AR ' + Number(it.ar).toFixed(1) + '</span>' : '') +
       (it.status === 'reading' ? '<span class="tag">읽는 중</span>' : '') + '</div></div></div>';
     meta = '<div class="quote">' + esc(dateLongLabel(it.date)) + ' · ' + pageLabel(it) + (it.isbn ? ' · ISBN ' + esc(it.isbn) : '') + '</div>';
   } else if (kind === 'wish') {
@@ -3076,6 +3258,18 @@ function wire() {
     openItem({ status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' });
   });
   ['fTitle', 'fAuthor', 'fIsbn'].forEach(id => $(id).addEventListener('input', renderDupNote));
+  /* r12: 제목·지은이를 고치거나 영어책으로 바꾸면 AR을 다시 찾아 본다 (직접 넣은 값은 그대로) */
+  ['fTitle', 'fAuthor'].forEach(id => $(id).addEventListener('change', () => {
+    const d = ui.draft;
+    if (!d) return;
+    d.title = ($('fTitle').value || '').trim();
+    d.author = ($('fAuthor').value || '').trim();
+    if (d.lang === 'en' && !(d.ar > 0)) arFillDraft();
+  }));
+  if ($('fLang')) $('fLang').addEventListener('change', () => {
+    if (ui.draft) { ui.draft.lang = $('fLang').value === 'en' ? 'en' : 'ko'; arFillDraft(); }
+  });
+  if ($('fAr')) $('fAr').addEventListener('input', () => { if (ui.draft) ui.draft.ar = normAr($('fAr').value); });
   /* ISBN을 직접 적으면 이 책의 잠원·반포 소장 정보도 따라 붙음 */
   let isbnLibT = 0;
   $('fIsbn').addEventListener('input', () => { clearTimeout(isbnLibT); isbnLibT = setTimeout(renderDraftLib, 700); });
@@ -3493,6 +3687,8 @@ function init() {
   setTab(ui.tab);
   wireFabDrag();
   if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => syncBooks(true), 700);
+  /* 영어책의 빈 AR·잘못 들어간 `1쪽`은 앱을 열 때 내장 표로 채운다 (r12) */
+  setTimeout(() => { arBackfill({ quiet: true }); }, 1300);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }

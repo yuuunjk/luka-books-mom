@@ -2418,6 +2418,7 @@ function saveItem() {
       if (ui.item && ui.item.kind === 'wish') removeWish(d.id);
       store.lent.push(item);
     }
+    clearWishForLent(item); /* r13 — 같은 책이 찜한 책에 남아 있으면 함께 뺀다 */
     afterSave('빌린 책에 담았어요', 'lent');
     return;
   }
@@ -2475,6 +2476,22 @@ function removeLent(id, silent) {
   if (silent) { store.lent.splice(i, 1); return; }
   markGrave('lent', item);
   store.lent.splice(i, 1);
+}
+/* v1.0.0 r13 — 빌린 책으로 담을 때, 찜한 책에 같은 책이 남아 있으면 함께 정리한다.
+   찜에서 넘어온 길뿐 아니라 바코드·ISBN·검색·직접 입력 어느 길로 담아도
+   ISBN13이 같거나, 공백·괄호·구두점을 뺀 제목이 같으면 같은 책으로 본다.
+   이미 지운 표식이 있는 항목은 건너뛰고, 지운 표식(deleted)은 시트로도 올라간다. */
+function clearWishForLent(src) {
+  if (!src) return 0;
+  const isbn = normIsbn(src.isbn || '').slice(0, 13);
+  const title = flatQ(src.title);
+  if (!isbn && !title) return 0;
+  const hit = store.wish.filter(w => w && !w.deleted && (
+    (isbn && normIsbn(w.isbn || '').slice(0, 13) === isbn) ||
+    (!!title && flatQ(w.title) === title)
+  ));
+  hit.forEach(w => removeWish(w.id, false));
+  return hit.length;
 }
 
 /* =========================================================
@@ -3501,8 +3518,7 @@ function lendFromWish(id) {
   const lib = s.wj ? 'wj' : (s.bp ? 'bp' : '');
   if (!s.d && !s.wj && !s.bp) { toast('대출 정보를 아직 확인하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); }
   const now = Date.now();
-  markGrave('wish', it);
-  store.wish = store.wish.filter(x => x.id !== id);
+  clearWishForLent(it); /* r13 — 이 책과 같은 책이 찜한 책에 더 있으면 함께 뺀다 */
   store.lent.push(normLent({
     id: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover, ar: it.ar,

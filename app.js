@@ -238,10 +238,94 @@ function cleanSeochoAuthor(raw) {
   const main = parts.filter(p => !skip.test(p)).map(p => p.replace(strip, '').trim()).filter(Boolean);
   return (main.length ? main : parts).join(', ').slice(0, 70);
 }
+/* r17 — 쪽수 글자를 정밀하게 읽는다.
+   예전에는 첫 숫자만 집어서 `1 v.`(1권)·`1책`·`1v.`를 1쪽으로, `1 v. (unpaged)`도 1쪽으로 읽었다.
+   · `48 p.` · `159p.` · `48쪽` · `[48] p.` · `p. 152` · `1 v. : 48 p.` · `1책 (48쪽)` · `xi, 734 p.` → 쪽수 그대로
+   · `1 v.` · `1v.` · `1책` · `1 vol.` · `1冊` · `6 v` · `436 v`처럼 권수만 적힌 칸 → 0(모름)
+   · `1 v. (unpaged)` · `1책(쪽수 없음)` · `0p.` → 0
+   · 날짜(`2013.11.30p.`)·연도(`2002p.`)·부속물(`DVD 1매(189분)`)·서가 표기(`아동6p.`)는 쪽수가 아니다 */
+function ppPageSane(n) {
+  const x = Math.round(Number(n));
+  if (!isFinite(x) || x <= 0 || x >= 10000) return 0;
+  if (x >= 1900 && x <= 2035) return 0;            /* 2002p. · 2024 같은 연도는 쪽수가 아니다 */
+  return x;
+}
+function ppStripNoise(s) {
+  return s
+    .replace(/(\d+)\s*(?:v|vol|vols|volume|책|권|冊|册)\.?(?![a-z가-힣])/gi, ' ')
+    .replace(/(?:v|vol|vols|volume)\.?\s*\d+(?![0-9])/gi, ' ')
+    .replace(/\d+(?:\.\d+)?\s*(?:cm|mm|inch|인치)\b/gi, ' ')
+    .replace(/\d+\s*(?:매|개|분|초)\b/g, ' ')
+    .replace(/[\[\]\(\)]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function ppLeadPages(s, upto) {
+  /* 괄호 쪽수 앞에 적힌 본 쪽수 — `62, [1]p.` → 62 · `1 v. : [48] p.` → 0 */
+  const head = ppStripNoise(String(s || '').slice(0, upto));
+  const nums = (head.match(/\d{1,4}/g) || []).map(Number).filter(ppPageSane);
+  return nums.length ? Math.max.apply(null, nums) : 0;
+}
 function parsePagesText(v) {
-  const m = String(v || '').match(/(\d+)/);
-  const n = m ? Number(m[1]) : 0;
-  return n > 0 && n < 10000 ? n : 0;
+  let s = String(v == null ? '' : v)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\u00a0\u2007\u2009\u202f]/g, ' ')
+    .replace(/[\uFF10-\uFF19]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')                              /* 1,234 → 1234 (`123, 121 p.`는 그대로) */
+    .replace(/\b(?:19|20)\d{2}(?:[.\-\/]\d{1,2}){1,2}(?=[\s\]\)]|$|[pP쪽면])/g, ' ')   /* 날짜 */
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return 0;
+  /* ① 쪽 표시(p. · pp. · page · 쪽 · 면)가 뒤에 붙은 숫자 */
+  const hits = [];
+  const re = /(\d{1,4})\s*(?:[\]\)]\s*)?(?:pp?\.?(?![0-9a-z가-힣])|pages?(?![a-z])|쪽|면)/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    const num = Number(m[1]);
+    if (!ppPageSane(num)) continue;
+    const at = m.index;
+    const tail = s.slice(at + m[1].length);
+    const head = s.slice(0, at);
+    const bracketed = /^\s*[\]\)]/.test(tail) || /[\[\(]\s*$/.test(head);
+    const glued = /[가-힣A-Za-z]/.test(s.slice(Math.max(0, at - 1), at));   /* `아동6p.` 같은 서가 표기 */
+    hits.push({ num: num, at: at, bracketed: bracketed, glued: glued });
+  }
+  const ok = hits.filter(h => !h.glued);
+  const plain = ok.filter(h => !h.bracketed).map(h => h.num);
+  if (plain.length) return Math.max.apply(null, plain);
+  if (ok.length) {
+    const b = Math.max.apply(null, ok.map(h => h.num));
+    if (b <= 20) {                                  /* `62, [1]p.` · `166,[10] p.` — 앞의 본 쪽수가 진짜 */
+      const lead = ppLeadPages(s, ok[0].at);
+      if (lead > b) return lead;
+    }
+    return b;
+  }
+  /* ② `p. 152` · `p.368` 처럼 쪽 표시가 앞에 오는 꼴 */
+  const b2 = s.match(/(?:^|[^0-9a-z가-힣])(?:pp?|pages?)\s*\.?\s*[\[\(]?\s*(\d{1,4})(?![0-9])/i);
+  if (b2 && ppPageSane(b2[1])) return ppPageSane(b2[1]);
+  /* ③ 괄호만 있는 칸: `[48]` · `1 v. [48]` */
+  const brs = (s.match(/[\[\(]\s*(\d{1,4})\s*[\]\)]/g) || [])
+    .map(x => Number((x.match(/\d{1,4}/) || [0])[0])).filter(ppPageSane);
+  if (brs.length) return Math.max.apply(null, brs);
+  /* ④ 권수·날짜·부속물 표기를 걷어 내고 숫자가 하나만 남는 칸: `159` · `48쪽` */
+  const left = ppStripNoise(s);
+  const lone = [];
+  const re2 = /\d{1,4}/g;
+  while ((m = re2.exec(left))) {
+    if (/[가-힣A-Za-z]/.test(left.slice(Math.max(0, m.index - 1), m.index))) continue;
+    const n = ppPageSane(m[0]);
+    if (n) lone.push(n);
+  }
+  return (lone.length === 1) ? lone[0] : 0;
+}
+/* r17 — 쪽수는 2쪽부터 믿는다. `1 v.`(권수)를 1쪽으로 읽던 예전 값은 「쪽수 없음」으로 본다. */
+function realPages(v) { const n = Math.round(Number(v) || 0); return n > 1 ? n : 0; }
+function itemPages(it) {
+  if (!it) return 0;
+  const own = realPages(it.pages) || realPages(it.total);
+  if (own) return own;
+  const d = libDataOf(it);
+  return d ? (realPages(d.wj && d.wj.pages) || realPages(d.bp && d.bp.pages) || 0) : 0;
 }
 function normAr(v) {
   const n = Number(String(v == null ? '' : v).replace(/[^0-9.]/g, ''));
@@ -537,6 +621,43 @@ async function arBackfill(opts) {
     if (!opts.quiet) toast(filled + '권의 영어책 AR을 채웠어요 📗');
   }
   return { filled: filled };
+}
+
+/* r17 — 이미 담아 둔 빌린 책·찜한 책의 쪽수 소급 복구.
+   예전 파서가 `1 v.`(1권)·`1책`을 1쪽으로 읽어 0쪽·1쪽으로 남은 책을,
+   이 기기에 이미 있는 도서관 캐시(d.wj.pages·d.bp.pages) · ISBN 캐시 · 내장 AR 표에서 찾아 채운다.
+   (새로 네트워크를 부르지 않고, 2쪽 이상일 때만 고친다) */
+function recoverPages(quiet) {
+  let n = 0;
+  const now = Date.now();
+  const fix = it => {
+    if (!it || it.deleted) return;
+    if (realPages(it.pages) || realPages(it.total)) return;
+    let pg = 0;
+    const d = libDataOf(it);
+    if (d) pg = realPages(d.wj && d.wj.pages) || realPages(d.bp && d.bp.pages) || 0;
+    if (!pg) {
+      const c = getIsbnCached(normIsbn(it.isbn || ''));
+      if (c && realPages(c.total)) pg = realPages(c.total);
+    }
+    if (!pg) {
+      try { const a = lookupAR({ isbn: it.isbn, title: it.title, author: it.author }); if (a && realPages(a.pages)) pg = realPages(a.pages); } catch (e) {}
+    }
+    if (!pg) return;
+    it.total = pg;
+    it.pages = pg;
+    it.updatedAt = now;
+    n++;
+  };
+  store.lent.forEach(fix);
+  store.wish.forEach(fix);
+  if (n) {
+    saveStore();
+    try { renderAll(); } catch (e) {}
+    queueSync();
+    if (!quiet) toast(n + '권의 쪽수를 찾아 채웠어요 📖');
+  }
+  return n;
 }
 
 /* ---------- 기록 모양 (시트와 같은 칸) ---------- */
@@ -938,7 +1059,7 @@ async function syncBooks(silent) {
     const changedWish = mergeShelf('wish', data.wishlist);
     const changedLent = mergeShelf('lent', data.borrowed);
     /* r12: 동기화로 들어온 영어책의 빈 AR도 내장 표로 채운다 */
-    setTimeout(() => { arBackfill({ quiet: true }); }, 60);
+    setTimeout(() => { arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true)); }, 60);
     saveStore();
     setLastSync(Date.now());
     updateSyncBadge('ok');
@@ -1135,7 +1256,7 @@ async function lookupLibrary(item, force) {
       work: String(b.workingStatus || '').trim(),
       due: String(b.returnPlanDate || '').trim(),
       key: String(b.bookKey || '').trim(),
-      pages: Number(String(b.page || '').replace(/[^0-9]/g, '')) || 0,
+      pages: parsePagesText(b.page),   /* r17 — `1 v.`(권수)를 1쪽으로 읽지 않는다 */
       title: stripTags(b.title),
       isbn: String(b.isbn || '').trim()
     };
@@ -1203,26 +1324,43 @@ async function seochoByIsbn(isbn) {
   const near = b => (b && (b.manageCode === 'AA' || b.manageCode === 'BE')) ? 1 : 0;
   const hasCover = b => !!String(b.coverUrl || '') && !COVER_PLACEHOLDER.test(String(b.coverUrl));
   const pages = b => /^\s*\d+\s*책/.test(String(b.page || '')) ? 0 : parsePagesText(b.page);
+  /* r17 — 쪽수가 진짜로 있는 소장본을 가장 먼저 고른다.
+     예전에는 표지 → `>0` 순서라 `1 v.`(1쪽)를 쪽수 있는 책으로 착각해 1쪽을 골랐다
+     (예: Harvey Slumfenburger's Christmas Present — 반포 `1v.` · 양재 `[48] p.`). */
   exact.sort((a, b) =>
-    (hasCover(b) ? 1 : 0) - (hasCover(a) ? 1 : 0) ||
     (pages(b) > 0 ? 1 : 0) - (pages(a) > 0 ? 1 : 0) ||
+    (hasCover(b) ? 1 : 0) - (hasCover(a) ? 1 : 0) ||
     near(b) - near(a) ||
     pages(b) - pages(a));
-  return parseSeocho(exact[0], isbn);
+  const best = exact[0];
+  const out = parseSeocho(best, isbn);
+  /* 고른 소장본에 표지가 없으면 같은 책 다른 소장본의 표지를 빌려 온다 */
+  if (out && !out.cover) {
+    const withCover = exact.find(hasCover);
+    if (withCover) { const c = httpsUrl(withCover.coverUrl); if (!COVER_PLACEHOLDER.test(c)) out.cover = c; }
+  }
+  return out;
 }
 async function seochoListByTitle(q) {
   const j = await fetchPOSTJSON(SEOCHO_API, { searchKeyword: String(q).slice(0, 80) }, 9000);
   const list = (j && j.contents && Array.isArray(j.contents.bookList)) ? j.contents.bookList : [];
-  const seen = new Set();
-  const out = [];
+  const seen = new Map();
+  const order = [];
   list.forEach(b => {
     const id = String(b.isbn || b.bookKey || b.title);
-    if (!id || seen.has(id)) return;
-    seen.add(id);
+    if (!id) return;
     const p = parseSeocho(b, '');
-    if (p) out.push(p);
+    if (!p) return;
+    /* r17 — 같은 책이 여러 판·권으로 오면 쪽수·표지가 있는 쪽을 남긴다 (`1 v.` 소장본이 먼저 와도 48쪽을 잃지 않게) */
+    const prev = seen.get(id);
+    if (!prev) { seen.set(id, p); order.push(id); return; }
+    if (!(prev.total > 0) && p.total > 0) { prev.total = p.total; if (p.genre) prev.genre = p.genre; }
+    if (!prev.cover && p.cover) prev.cover = p.cover;
+    if (!prev.author && p.author) prev.author = p.author;
+    if (!prev.publisher && p.publisher) prev.publisher = p.publisher;
+    if (!prev.classNo && p.classNo) prev.classNo = p.classNo;
   });
-  return out;
+  return order.map(id => seen.get(id));
 }
 
 const GOOGLE_BOOKS = 'https://www.googleapis.com/books/v1/volumes';
@@ -1856,7 +1994,7 @@ function lentCardHtml(it, readSet) {
   it = it || {};
   const due = dueInfo(it.due);
   const lib = libLabel(it.lib);
-  const pg = Number(it.pages) || Number(it.total) || 0;   /* r15 — 담을 때 저장한 쪽수 */
+  const pg = itemPages(it);   /* r17 — 저장한 쪽수 → 도서관 소장본 쪽수 순서, 1쪽은 쪽수 없음 */
   const done = lentIsRead(it, readSet || readBookSet());
   const badge = due
     ? '<span class="wcount ' + (due.cls === 'over' ? 'mute' : (due.cls === 'soon' || due.cls === 'today' ? 'soon' : '')) + '">' + esc(due.label) + '</span>'
@@ -2543,7 +2681,10 @@ function applyBook(b) {
   d.title = b.title || d.title;
   d.author = b.author || d.author;
   d.isbn = b.isbn || d.isbn;
-  d.total = b.total || d.total;
+  /* r17 — 가져온 책의 쪽수를 폼에 넣는다. 다만 1쪽(`1 v.` 권수 오파싱)은 믿지 않는다 */
+  const gotPg = Math.round(Number(b.total) || 0);
+  const curPg = Math.round(Number(d.total) || 0);
+  d.total = (gotPg > 1) ? gotPg : (curPg > 0 ? curPg : gotPg);
   d.cover = b.cover || d.cover;
   d.lang = b.lang === 'en' ? 'en' : 'ko';
   d.genre = b.genre || d.genre || guessGenre(b.subjects, b.title, b.total);
@@ -2764,7 +2905,7 @@ function openDetail(kind, id) {
     extra += othersBlockHtml(d, false, it.id);
   } else {
     const due = dueInfo(it.due);
-    const pg = Number(it.pages) || Number(it.total) || 0;
+    const pg = itemPages(it);
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
       '<div class="detail-meta">' + (libLabel(it.lib) ? '<span class="tag lib">🏛️ ' + esc(libLabel(it.lib)) + '</span>' : '') +
       (pg > 0 ? '<span class="tag">' + fmt(pg) + '쪽</span>' : '') +
@@ -3778,9 +3919,8 @@ function lendFromWish(id) {
   if (!s.d && !s.wj && !s.bp) { toast('대출 정보를 아직 확인하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); }
   const now = Date.now();
   clearWishForLent(it); /* r13 — 이 책과 같은 책이 찜한 책에 더 있으면 함께 뺀다 */
-  /* r15 — 찜한 책이나 도서관 정보에 있던 쪽수를 빌린 책으로 그대로 가져간다 */
-  const pg = Number(it.pages) || Number(it.total) ||
-    (s.d && ((s.d.wj && s.d.wj.pages) || (s.d.bp && s.d.bp.pages))) || 0;
+  /* r15 — 찜한 책이나 도서관 정보에 있던 쪽수를 빌린 책으로 그대로 가져간다 (r17: 1쪽은 믿지 않는다) */
+  const pg = itemPages(it);
   store.lent.push(normLent({
     id: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover, ar: it.ar,
@@ -3811,10 +3951,8 @@ function lentToDone(id) {
   if (!it) return;
   if (isDemo()) { toast('예시 기록에서는 바꿀 수 없어요'); return; }
   const now = Date.now();
-  const d = libDataOf(it);
-  /* r15 — 빌린 책에 저장해 둔 쪽수를 먼저 쓰고, 없으면 도서관 정보의 쪽수 */
-  const pg = Number(it.pages) || Number(it.total) ||
-    (d && ((d.wj && d.wj.pages) || (d.bp && d.bp.pages))) || 0;
+  /* r15 — 빌린 책에 저장해 둔 쪽수를 먼저 쓰고, 없으면 도서관 정보의 쪽수 (r17: 1쪽은 믿지 않는다) */
+  const pg = itemPages(it);
   markGrave('lent', it);
   store.lent = store.lent.filter(x => x.id !== id);
   store.records.push(normRecord({
@@ -3960,6 +4098,7 @@ function wireFabDrag() {
 function init() {
   loadSettings();
   loadStore();
+  recoverPages(true);   /* r17 — 예전에 1쪽·0쪽으로 남은 빌린 책·찜한 책의 쪽수를 이 기기 캐시에서 복구 */
   loadCards();
   loadUi();
   wire();
@@ -3974,7 +4113,9 @@ function init() {
   wireFabDrag();
   if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => syncBooks(true), 700);
   /* 영어책의 빈 AR·잘못 들어간 `1쪽`은 앱을 열 때 내장 표로 채운다 (r12) */
-  setTimeout(() => { arBackfill({ quiet: true }); }, 1300);
+  setTimeout(() => {
+    arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true));
+  }, 1300);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }

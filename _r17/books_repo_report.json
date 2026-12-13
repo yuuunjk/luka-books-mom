@@ -1,0 +1,23 @@
+{
+ "seocho": {
+  "title": "Harvey Slumfenburger's Christmas Present",
+  "total": 48,
+  "cover": true
+ },
+ "lib": {
+  "bp": 0,
+  "other": 2
+ },
+ "byisbn": {
+  "total": 48,
+  "cover": true,
+  "sources": "도서관"
+ },
+ "ver": "books-v3.3.0-r29",
+ "sheet": [
+  48,
+  0,
+  48
+ ],
+ "errs": []
+}

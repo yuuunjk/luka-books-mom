@@ -1,0 +1,97 @@
+{
+ "unit": [
+  0,
+  0,
+  0,
+  48,
+  48,
+  48,
+  152,
+  48,
+  734,
+  0,
+  0,
+  0,
+  0,
+  0,
+  48,
+  0
+ ],
+ "seocho": {
+  "title": "Harvey Slumfenburger's Christmas present",
+  "total": 48,
+  "isbn": "9781844288335",
+  "cover": true
+ },
+ "seocho_borrow": {
+  "total": 48,
+  "cover": true
+ },
+ "seocho_list": [
+  {
+   "t": "Harvey Slumfenburger's Christmas present",
+   "pg": 48
+  }
+ ],
+ "byisbn": {
+  "title": "Harvey Slumfenburger's Christmas present",
+  "total": 48
+ },
+ "lib": {
+  "wj": null,
+  "bp": 0,
+  "others": 2
+ },
+ "form": true,
+ "after_boot": [
+  {
+   "id": "l1",
+   "total": 48,
+   "pages": 48
+  }
+ ],
+ "poison": {
+  "n": 0,
+  "total": 1,
+  "shown": 0
+ },
+ "form_before": "1",
+ "form_after": "48",
+ "saved": [
+  {
+   "id": "l1",
+   "total": 48,
+   "pages": 48,
+   "ar": 0
+  }
+ ],
+ "reload": [
+  48
+ ],
+ "card": "📖Harvey Slumfenburger's Christmas presentby John Burningham🏛️ 반포48쪽12.27 반납D-14다 읽었어요서초라이브러리 앱",
+ "detail": "📖Harvey Slumfenburger's Christmas presentby John Burningham🏛️ 반포48쪽D-142026년 12월 27일 반납",
+ "one_page": "📖Zyx 쪽수 모르는 책지은이 모름12.28 반납D-15다 읽었어요서초라이브러리 앱",
+ "ver": "v1.0.0",
+ "ov_412": [
+  412,
+  412
+ ],
+ "ov_390": [
+  390,
+  390
+ ],
+ "ov_800": [
+  800,
+  800
+ ],
+ "ov_1368": [
+  1368,
+  1368
+ ],
+ "sw": "books-note-v1.0.0-r17",
+ "errs": [],
+ "isbn_cache_recover": true,
+ "isbn_recover": [
+  48
+ ]
+}

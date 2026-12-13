@@ -197,6 +197,18 @@ async def main():
         res['reload'] = await pg.evaluate("() => store.lent.map(x => x.total)")
         chk('새로고침 뒤에도 48', res['reload'] == [48], res['reload'])
 
+        # 예전 캐시가 1쪽이면 쪽수 없음으로 돌려주고, 강제 조회는 48쪽을 다시 받아 온다
+        res['stale_cache'] = await pg.evaluate("""async () => {
+          const now = Date.now();
+          localStorage.setItem('luka.mgr.isbn.v1', JSON.stringify({'9781844288335': {t: now, d: {
+            title: 'Harvey Slumfenburger\\'s Christmas present', total: 1, cover: 'https://x/y.jpg' }}}));
+          const c = getIsbnCached('9781844288335');
+          const soft = await lookupByIsbn('9781844288335', false);
+          const hard = await lookupByIsbn('9781844288335', true);
+          return { cached: c && c.total, soft: soft && soft.total, hard: hard && hard.total };
+        }""")
+        chk('1쪽 캐시는 쪽수 없음 · 강제 조회는 48쪽', res['stale_cache'] == {'cached': 0, 'soft': 0, 'hard': 48}, res['stale_cache'])
+
         # ---------- 4) 빌린 책 카드·상세에 48쪽 ----------
         await pg.evaluate("() => { setTab('wish'); ui.wishSeg = 'lent'; saveUi(); renderAll(); }")
         await pg.wait_for_timeout(600)

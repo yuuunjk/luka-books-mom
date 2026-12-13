@@ -1531,7 +1531,10 @@ function getIsbnCached(isbn) {
   if (!e || !e.d || !e.t) return null;
   if (!e.d.title || (!e.d.cover && !(e.d.total > 0))) return null;
   if (Date.now() - e.t > 30 * 86400000) return null;
-  return e.d;
+  /* r17 — 예전 파서가 `1 v.`를 1쪽으로 저장해 둔 캐시는 쪽수 없음(0)으로 돌려준다 */
+  const d = Object.assign({}, e.d);
+  if (!(d.total > 1)) d.total = 0;
+  return d;
 }
 function putIsbnCache(isbn, data) {
   if (!data || !data.title) return;

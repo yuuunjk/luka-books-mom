@@ -467,6 +467,9 @@ function normWish(w) {
     title: String(w.title).slice(0, 90),
     author: String(w.author || '').slice(0, 70),
     isbn: normIsbn(w.isbn || '').slice(0, 13),
+    /* r15 — 찜한 책도 쪽수를 기억해 두면 빌린 책으로 옴길 때 그대로 쓴다 */
+    total: Math.max(0, Math.min(9999, Math.round(Number(w.total) || 0))),
+    pages: Math.max(0, Math.min(9999, Math.round(Number(w.pages) || Number(w.total) || 0))),
     lang: w.lang === 'en' ? 'en' : (w.lang === 'ko' ? 'ko' : ''),
     cover: fixCover(w.cover),
     ar: normAr(w.ar),
@@ -487,6 +490,9 @@ function normLent(b) {
     ar: normAr(b.ar),
     lib: normLib(b.lib),
     due: parseSyncDate(b.due) || '',
+    /* r15 — 빌린 책도 쪽수를 기억한다 (담을 때 가져온 쪽수가 여기서 살아남아야 「다 읽었어요」 기록이 맞는다) */
+    total: Math.max(0, Math.min(9999, Math.round(Number(b.total) || 0))),
+    pages: Math.max(0, Math.min(9999, Math.round(Number(b.pages) || Number(b.total) || 0))),
     createdAt: Number(b.createdAt) || Date.now(),
     updatedAt: Number(b.updatedAt) || Number(b.createdAt) || Date.now(),
     deleted: !!b.deleted
@@ -570,6 +576,7 @@ const ui = {
   query: '',
   wishSeg: 'wish',
   wishFilter: 'all',
+  lentFilter: 'all',
   others: {},
   statsYear: String(new Date().getFullYear()),
   item: null,          /* 고치는 중인 책 {kind, item} */
@@ -583,7 +590,7 @@ function saveUi() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
       tab: ui.tab, sort: ui.sort, genre: ui.genre,
-      wishSeg: ui.wishSeg, wishFilter: ui.wishFilter, statsYear: ui.statsYear
+      wishSeg: ui.wishSeg, wishFilter: ui.wishFilter, lentFilter: ui.lentFilter, statsYear: ui.statsYear
     }));
   } catch (e) {}
 }
@@ -595,6 +602,7 @@ function loadUi() {
     if (p && typeof p.genre === 'string') ui.genre = p.genre;
     if (p && ['wish', 'lent'].includes(p.wishSeg)) ui.wishSeg = p.wishSeg;
     if (p && ['all', 'avail', 'wj', 'bp'].includes(p.wishFilter)) ui.wishFilter = p.wishFilter;
+    if (p && LENT_LIB_FILTERS.includes(p.lentFilter)) ui.lentFilter = p.lentFilter;
     if (p && /^\d{4}$/.test(String(p.statsYear || ''))) ui.statsYear = String(p.statsYear);
   } catch (e) {}
 }
@@ -723,6 +731,8 @@ function mergeShelf(kind, server) {
     if (l) {
       if (!n.cover && l.cover) n.cover = l.cover;
       if (!n.isbn && l.isbn) n.isbn = l.isbn;
+      /* r15 — 시트가 아직 쪽수를 저장하지 않아도 이 폰에 있던 쪽수는 잃지 않는다 */
+      if (!(n.pages > 0) && l.pages > 0) { n.pages = l.pages; if (!(n.total > 0)) n.total = l.total || l.pages; }
       if (kind === 'lent' && !n.due && l.due) n.due = l.due;
     }
     out.push(n);
@@ -876,6 +886,15 @@ function libLabel(v) {
   const k = normLib(v);
   if (!k) return '';
   return (LIB_INFO[k] && LIB_INFO[k].short) || String(k).slice(0, 10);
+}
+/* r15 — 빌린 책 도서관 칩: 어느 도서관에서 빌렸는지(lib)로 나눈다.
+   잠원·반포·상호대차는 그대로, 모르는 값은 「기타」, 빈 값은 「전체」에서만 보인다. */
+const LENT_LIB_FILTERS = ['all', 'bp', 'wj', 'il', 'etc'];
+const LENT_LIB_NAME = { bp: '반포', wj: '잠원', il: '상호대차', etc: '기타' };
+function lentLibBucket(v) {
+  const k = normLib(v);
+  if (k === 'wj' || k === 'bp' || k === 'il') return k;
+  return k ? 'etc' : '';
 }
 const LIB_TTL = 24 * 60 * 60 * 1000;
 const libCodeName = code => (LIB_ALL.find(L => L.code === code) || { name: code }).name;
@@ -1176,7 +1195,7 @@ function parseNl(d, isbn) {
     cover: COVER_PLACEHOLDER.test(cover) ? '' : cover,
     publisher: stripTags(String(d.PUBLISHER || '')).slice(0, 40),
     classNo: kdc,
-    lang: (kdc || isKo(title)) ? 'ko' : 'en',
+    lang: isKo(title) ? 'ko' : 'en',
     subjects: [String(d.SUBJECT || '')].filter(Boolean),
     genre: genreFromKdc(kdc, title, total)
   };
@@ -1340,7 +1359,7 @@ function buildDemo() {
     { id: 'demo-w3', title: '이상한 무인 아이스크림 가게', author: '서지원', isbn: '', lang: 'ko', cover: 'covers/wish2.jpg', ar: 0, note: '', createdAt: 0, updatedAt: 0, deleted: false }
   ];
   const lent = [
-    { id: 'demo-b1', title: '마당을 나온 암탉', author: '황선미', isbn: '', cover: '', ar: 0, lib: 'wj', due: isoLocal(addDays(now, 5)), createdAt: 0, updatedAt: 0, deleted: false }
+    { id: 'demo-b1', title: '마당을 나온 암탉', author: '황선미', isbn: '', cover: '', ar: 0, lib: 'wj', total: 160, pages: 160, due: isoLocal(addDays(now, 5)), createdAt: 0, updatedAt: 0, deleted: false }
   ];
   return { records: records, wish: wish, lent: lent };
 }
@@ -1712,6 +1731,7 @@ function lentCardHtml(it, readSet) {
   it = it || {};
   const due = dueInfo(it.due);
   const lib = libLabel(it.lib);
+  const pg = Number(it.pages) || Number(it.total) || 0;   /* r15 — 담을 때 저장한 쪽수 */
   const done = lentIsRead(it, readSet || readBookSet());
   const badge = due
     ? '<span class="wcount ' + (due.cls === 'over' ? 'mute' : (due.cls === 'soon' || due.cls === 'today' ? 'soon' : '')) + '">' + esc(due.label) + '</span>'
@@ -1721,6 +1741,7 @@ function lentCardHtml(it, readSet) {
       '<div class="wtxt"><div class="wtitle">' + esc(it.title) + '</div>' +
         '<div class="wsub"><span class="wa">' + esc(it.author || '지은이 모름') + '</span>' +
           (lib ? '<span class="gsep"></span><span class="libtag">🏛️ ' + esc(lib) + '</span>' : '') +
+          (pg > 0 ? '<span class="gsep"></span><span>' + fmt(pg) + '쪽</span>' : '') +
           '<span class="gsep"></span><span>' + esc(dueShortText(it.due)) + '</span></div>' +
       '</div>' + badge + '</div>' +
     (done ? '<div class="rline"><span class="rdlbl">✓ 반납 예정 (다 읽음)</span></div>' : '') +
@@ -1745,22 +1766,43 @@ function renderWish() {
   $('chipAvailN').textContent = fmt(availN);
   $('wishChips').hidden = seg !== 'wish';
   $('wishChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.wishFilter));
+  /* r15 — 빌린 책 탭의 도서관 칩 (전체 · 반포 · 잠원 · 상호대차 · 기타) — 찜 필터와 따로 기억한다 */
+  const lentN = { all: lentAll.length, bp: 0, wj: 0, il: 0, etc: 0 };
+  lentAll.forEach(it => { const k = lentLibBucket(it.lib); if (k) lentN[k]++; });
+  $('lchipAllN').textContent = fmt(lentN.all);
+  $('lchipBpN').textContent = fmt(lentN.bp);
+  $('lchipWjN').textContent = fmt(lentN.wj);
+  $('lchipIlN').textContent = fmt(lentN.il);
+  $('lchipEtcN').textContent = fmt(lentN.etc);
+  $('lentChips').hidden = seg !== 'lent';
+  $('lentChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.lentFilter));
 
   let list = items;
-  /* r15 — 칩 필터는 「찜한 책」 탭에서만 적용한다. 빌린 책 탭은 고른 칩과 상관없이 늘 빌린 책 전부를 보여 준다.
+  /* r15 — 칩 필터는 각자의 탭에서만 적용한다. 빌린 책 탭은 고른 칩과 상관없이 늘 빌린 책 전부를 보여 준다.
      (예전에는 빌린 책 탭에서도 avail·wj·bp가 걸려 빌린 책이 0권으로 사라졌다) */
   if (seg === 'wish') {
     if (ui.wishFilter === 'avail') list = wishAll.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; });
     else if (ui.wishFilter === 'wj') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.wj); });
     else if (ui.wishFilter === 'bp') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.bp); });
+  } else if (ui.lentFilter !== 'all') {
+    list = lentAll.filter(it => lentLibBucket(it.lib) === ui.lentFilter);
   }
 
   const box = $('wishList');
   const readSet = readBookSet();   /* 한 번만 계산해 카드마다 넘긴다 */
   const demoNote = isDemo() ? '<div class="hint" style="margin:9px 0 0">예시 기록이에요 · 첫 책을 담으면 사라져요</div>' : '';
   if (!list.length) {
-    box.innerHTML = demoNote + '<div class="empty"><b>' + (seg === 'wish' ? '찜한 책이 없어요' : '빌린 책이 없어요') + '</b>' +
-      (seg === 'wish' ? '오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요' : '찜한 책에서 「빌린 책 담기」를 눌러 보세요') + '</div>';
+    let empty;
+    if (seg === 'lent') {
+      empty = lentAll.length
+        ? '<b>' + esc(LENT_LIB_NAME[ui.lentFilter] || '') + '에서 빌린 책이 없어요</b>다른 도서관이나 「전체」를 눌러 보세요'
+        : '<b>빌린 책이 없어요</b>찜한 책에서 「빌린 책 담기」를 눌러 보세요';
+    } else if (wishAll.length && ui.wishFilter !== 'all') {
+      empty = '<b>고른 조건에 맞는 찜한 책이 없어요</b>「전체」를 눌러 다시 보세요';
+    } else {
+      empty = '<b>찜한 책이 없어요</b>오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요';
+    }
+    box.innerHTML = demoNote + '<div class="empty">' + empty + '</div>';
     return;
   }
   /* r14 — 카드 하나가 이상한 데이터로 터져도 빌린 책 목록 전체가 비지 않게 카드별로 막는다 */
@@ -2260,6 +2302,7 @@ function openItem(opts) {
   if (ui.item) {
     Object.assign(d, ui.item.item);
     d.kind = ui.item.kind;
+    if (!(d.total > 0) && Number(d.pages) > 0) d.total = Number(d.pages);   /* r15 — 쪽수는 total 칸으로 보여 준다 */
     if (ui.item.kind === 'wish') d.status = 'wish';
     if (ui.item.kind === 'lent') d.status = 'lent';
   }
@@ -2452,6 +2495,7 @@ function saveItem() {
   if (status === 'wish') {
     const item = normWish(Object.assign({}, base, {
       id: d.id || undefined, lang: lang,
+      total: total, pages: total,
       createdAt: d.createdAt || now, updatedAt: now
     }));
     if (ui.item && ui.item.kind === 'wish') {
@@ -2469,6 +2513,7 @@ function saveItem() {
     const due = isExactDate($('fDue').value) ? $('fDue').value : '';
     const item = normLent(Object.assign({}, base, {
       id: d.id || undefined, due: due, lib: normLib(d.lib),
+      total: total, pages: total,   /* r15 — 빌린 책도 쪽수를 기억한다 */
       createdAt: d.createdAt || now, updatedAt: now
     }));
     if (ui.item && ui.item.kind === 'lent') {
@@ -2587,8 +2632,11 @@ function openDetail(kind, id) {
     extra += othersBlockHtml(d, false, it.id);
   } else {
     const due = dueInfo(it.due);
+    const pg = Number(it.pages) || Number(it.total) || 0;
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
-      '<div class="detail-meta">' + (libLabel(it.lib) ? '<span class="tag lib">🏛️ ' + esc(libLabel(it.lib)) + '</span>' : '') + (due ? '<span class="tag">' + esc(due.label) + '</span>' : '') + '</div></div></div>';
+      '<div class="detail-meta">' + (libLabel(it.lib) ? '<span class="tag lib">🏛️ ' + esc(libLabel(it.lib)) + '</span>' : '') +
+      (pg > 0 ? '<span class="tag">' + fmt(pg) + '쪽</span>' : '') +
+      (due ? '<span class="tag">' + esc(due.label) + '</span>' : '') + '</div></div></div>';
     extra = '<div class="quote">' + (parseSyncDate(it.due) ? esc(dateLongLabel(parseSyncDate(it.due))) + ' 반납' : '반납일을 모르겠어요') + '</div>';
   }
   $('sheetDetail').querySelector('h2').textContent = demo ? '예시 기록' : '책 자세히';
@@ -3299,6 +3347,14 @@ function wire() {
     saveUi();
     renderWish();
   });
+  /* r15 — 빌린 책 도서관 칩 */
+  $('lentChips').addEventListener('click', e => {
+    const b = e.target.closest('.wchip');
+    if (!b) return;
+    ui.lentFilter = LENT_LIB_FILTERS.includes(b.dataset.f) ? b.dataset.f : 'all';
+    saveUi();
+    renderWish();
+  });
   $('wishRefresh').addEventListener('click', () => {
     if (ui.libBusy) { toast('지금 확인하고 있어요'); return; }
     ui.lastLibAt = 0;
@@ -3495,11 +3551,11 @@ function wire() {
   $('btnCoverFind').addEventListener('click', async () => {
     readForm();
     const d = ui.draft;
-    if (!d.title) { toast('제목을 먼저 적어 주세요'); return; }
-    toast('표지를 찾는 중이에요…');
+    if (!d.title && !d.isbn) { toast('제목이나 ISBN을 먼저 적어 주세요'); return; }
+    toast('책 정보를 가져오는 중이에요…');
     const book = d.isbn ? await lookupByIsbn(d.isbn, true) : (await searchBooks(d.title))[0];
-    if (book && book.cover) { applyBook(book); toast('표지를 찾았어요'); }
-    else toast('표지를 찾지 못했어요');
+    if (book && book.title) { applyBook(book); toast(book.cover ? '책 정보와 표지를 가져왔어요' : '책 정보를 가져왔어요'); }
+    else toast('책 정보를 찾지 못했어요');
   });
   $('btnSave').addEventListener('click', saveItem);
 
@@ -3589,10 +3645,14 @@ function lendFromWish(id) {
   if (!s.d && !s.wj && !s.bp) { toast('대출 정보를 아직 확인하지 못했어요 · 잠시 뒤 다시 눌러 주세요'); }
   const now = Date.now();
   clearWishForLent(it); /* r13 — 이 책과 같은 책이 찜한 책에 더 있으면 함께 뺀다 */
+  /* r15 — 찜한 책이나 도서관 정보에 있던 쪽수를 빌린 책으로 그대로 가져간다 */
+  const pg = Number(it.pages) || Number(it.total) ||
+    (s.d && ((s.d.wj && s.d.wj.pages) || (s.d.bp && s.d.bp.pages))) || 0;
   store.lent.push(normLent({
     id: 'b' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover, ar: it.ar,
-    lib: lib, due: isoLocal(addDays(new Date(), 14)), createdAt: now, updatedAt: now
+    lib: lib, due: isoLocal(addDays(new Date(), 14)), total: pg, pages: pg,
+    createdAt: now, updatedAt: now
   }));
   saveStore();
   renderAll();
@@ -3618,7 +3678,9 @@ function lentToDone(id) {
   if (isDemo()) { toast('예시 기록에서는 바꿀 수 없어요'); return; }
   const now = Date.now();
   const d = libDataOf(it);
-  const pg = (d && ((d.wj && d.wj.pages) || (d.bp && d.bp.pages))) || 0;
+  /* r15 — 빌린 책에 저장해 둔 쪽수를 먼저 쓰고, 없으면 도서관 정보의 쪽수 */
+  const pg = Number(it.pages) || Number(it.total) ||
+    (d && ((d.wj && d.wj.pages) || (d.bp && d.bp.pages))) || 0;
   markGrave('lent', it);
   store.lent = store.lent.filter(x => x.id !== id);
   store.records.push(normRecord({
@@ -3630,7 +3692,7 @@ function lentToDone(id) {
   saveStore();
   renderAll();
   queueSync();
-  toast('읽은 책으로 옮겼어요 · 쪽수는 고치기로 채울 수 있어요');
+  toast(pg > 0 ? '읽은 책으로 옮겼어요 · ' + fmt(pg) + '쪽' : '읽은 책으로 옮겼어요 · 쪽수는 고치기로 채울 수 있어요');
 }
 function openLibraryApp(id) {
   const kind = ui.wishSeg === 'wish' ? viewWish() : viewLent();

@@ -100,6 +100,13 @@
         <button type="button" class="wchip" data-f="wj">잠원</button>
         <button type="button" class="wchip" data-f="bp">반포</button>
       </div>
+      <div class="wchips" id="lentChips" hidden>
+        <button type="button" class="wchip on" data-f="all">전체 <span class="n" id="lchipAllN">0</span></button>
+        <button type="button" class="wchip" data-f="bp">반포 <span class="n" id="lchipBpN">0</span></button>
+        <button type="button" class="wchip" data-f="wj">잠원 <span class="n" id="lchipWjN">0</span></button>
+        <button type="button" class="wchip" data-f="il">상호대차 <span class="n" id="lchipIlN">0</span></button>
+        <button type="button" class="wchip" data-f="etc">기타 <span class="n" id="lchipEtcN">0</span></button>
+      </div>
       <div id="wishList"></div>
       <div class="wishnote">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 8.4v.2M12 11.4v4.4"/></svg>
@@ -303,7 +310,7 @@
           <div class="ft">
             <h3 id="fHeadT">새 책</h3>
             <p id="fHeadS">표지·쪽수는 찾은 대로 채워요</p>
-            <button type="button" class="chg" id="btnCoverFind">표지 다시 찾기</button>
+            <button type="button" class="chg" id="btnCoverFind">정보 가져오기</button>
           </div>
         </div>
         <label class="fld"><span>제목 *</span><input class="in" id="fTitle" type="text" autocomplete="off"></label>

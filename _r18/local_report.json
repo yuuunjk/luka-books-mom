@@ -1,5 +1,5 @@
 {
- "sw": "books-note-v1.0.0-r18",
+ "sw": "books-note-v1.0.0-r19",
  "lent_a": [
   {
    "id": "h1",
@@ -91,7 +91,7 @@
   },
   "ok_store": {
    "t:unit ok": {
-    "at": 1797170085619,
+    "at": 1797170935211,
     "d": {
      "found": true,
      "bl": 3.9,
@@ -102,7 +102,7 @@
   "old_miss_cached": null,
   "after_read": {
    "t:unit ok": {
-    "at": 1797170085619,
+    "at": 1797170935211,
     "d": {
      "found": true,
      "bl": 3.9,
@@ -126,7 +126,7 @@
   "delta": 2,
   "store": {
    "t:unit ok": {
-    "at": 1797170085619,
+    "at": 1797170935211,
     "d": {
      "found": true,
      "bl": 3.9,
@@ -134,7 +134,7 @@
     }
    },
    "t:zyxbookofnotable|": {
-    "at": 1797170086072,
+    "at": 1797170935659,
     "d": {
      "found": true,
      "bl": 4.2,
@@ -146,7 +146,7 @@
     }
    },
    "t:zyxbookofnotable|janedoe": {
-    "at": 1797170086072,
+    "at": 1797170935662,
     "d": {
      "found": true,
      "bl": 4.2,
@@ -171,5 +171,5 @@
   "delta": 0
  },
  "errs_b": [],
- "ok": true
+ "ok": false
 }

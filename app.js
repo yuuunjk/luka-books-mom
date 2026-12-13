@@ -1158,20 +1158,21 @@ function normLib(v) {
   if (low === 'etc' || low === 'other' || s === '기타') return 'etc';
   return s;
 }
-/* 배지에 쓸 이름 — 모르는 값이면 들어온 값을 그대로(잘라서) 보여 준다. 빈 값은 배지를 그리지 않는다 */
+/* 배지에 쓸 이름 — 모르는 값이면 들어온 값을 그대로(잘라서) 보여 준다.
+   r19 — 도서관을 고르지 않은 빈 값은 「전체」 칸이 아니라 「기타」 칸의 책이므로 기타로 보여 준다. */
 function libLabel(v) {
   const k = normLib(v);
-  if (!k) return '';
+  if (!k) return '기타';
   return (LIB_INFO[k] && LIB_INFO[k].short) || String(k).slice(0, 10);
 }
 /* r15 — 빌린 책 도서관 칩: 어느 도서관에서 빌렸는지(lib)로 나눈다.
-   잠원·반포·상호대차는 그대로, 모르는 값은 「기타」, 빈 값은 「전체」에서만 보인다. */
-const LENT_LIB_FILTERS = ['all', 'bp', 'wj', 'il', 'etc'];
-const LENT_LIB_NAME = { bp: '반포', wj: '잠원', il: '상호대차', etc: '기타' };
+   잠원·반포·상호대차는 그대로, 기타 도서관·모르는 값·빈 값은 모두 「기타」 — 그래서 칩 숫자를 다 더하면 전체와 같다. */
+const LENT_LIB_FILTERS = ['all', 'wj', 'bp', 'il', 'etc'];   /* r19 — 화면 순서 그대로 전체 · 잠원 · 반포 · 상호대차 · 기타 */
+const LENT_LIB_NAME = { wj: '잠원', bp: '반포', il: '상호대차', etc: '기타' };
 function lentLibBucket(v) {
   const k = normLib(v);
   if (k === 'wj' || k === 'bp' || k === 'il') return k;
-  return k ? 'etc' : '';
+  return 'etc';
 }
 const LIB_TTL = 24 * 60 * 60 * 1000;
 const libCodeName = code => (LIB_ALL.find(L => L.code === code) || { name: code }).name;
@@ -2064,8 +2065,8 @@ function renderWish() {
   $('chipAvailN').textContent = fmt(availN);
   $('wishChips').hidden = seg !== 'wish';
   $('wishChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.wishFilter));
-  /* r15 — 빌린 책 탭의 도서관 칩 (전체 · 반포 · 잠원 · 상호대차 · 기타) — 찜 필터와 따로 기억한다 */
-  const lentN = { all: lentAll.length, bp: 0, wj: 0, il: 0, etc: 0 };
+  /* r15 — 빌린 책 탭의 도서관 칩 (전체 · 잠원 · 반포 · 상호대차 · 기타) — 찜 필터와 따로 기억한다 */
+  const lentN = { all: lentAll.length, wj: 0, bp: 0, il: 0, etc: 0 };
   lentAll.forEach(it => { const k = lentLibBucket(it.lib); if (k) lentN[k]++; });
   $('lchipAllN').textContent = fmt(lentN.all);
   $('lchipBpN').textContent = fmt(lentN.bp);

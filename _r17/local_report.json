@@ -98,5 +98,17 @@
  "isbn_cache_recover": true,
  "isbn_recover": [
   48
+ ],
+ "rec_recover": [
+  {
+   "id": "r1",
+   "total": 48,
+   "pages": 48
+  },
+  {
+   "id": "r2",
+   "total": 48,
+   "pages": 3
+  }
  ]
 }

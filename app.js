@@ -623,26 +623,29 @@ async function arBackfill(opts) {
   return { filled: filled };
 }
 
-/* r17 — 이미 담아 둔 빌린 책·찜한 책의 쪽수 소급 복구.
+/* r17 — 이미 담아 둔 빌린 책·찜한 책·읽은 책의 쪽수 소급 복구.
    예전 파서가 `1 v.`(1권)·`1책`을 1쪽으로 읽어 0쪽·1쪽으로 남은 책을,
    이 기기에 이미 있는 도서관 캐시(d.wj.pages·d.bp.pages) · ISBN 캐시 · 내장 AR 표에서 찾아 채운다.
    (새로 네트워크를 부르지 않고, 2쪽 이상일 때만 고친다) */
+function pagesFromCaches(it) {
+  const d = libDataOf(it);
+  let pg = d ? (realPages(d.wj && d.wj.pages) || realPages(d.bp && d.bp.pages) || 0) : 0;
+  if (!pg) {
+    const c = getIsbnCached(normIsbn((it && it.isbn) || ''));
+    if (c) pg = realPages(c.total);
+  }
+  if (!pg) {
+    try { const a = lookupAR({ isbn: it.isbn, title: it.title, author: it.author }); if (a) pg = realPages(a.pages); } catch (e) {}
+  }
+  return pg;
+}
 function recoverPages(quiet) {
   let n = 0;
   const now = Date.now();
   const fix = it => {
     if (!it || it.deleted) return;
     if (realPages(it.pages) || realPages(it.total)) return;
-    let pg = 0;
-    const d = libDataOf(it);
-    if (d) pg = realPages(d.wj && d.wj.pages) || realPages(d.bp && d.bp.pages) || 0;
-    if (!pg) {
-      const c = getIsbnCached(normIsbn(it.isbn || ''));
-      if (c && realPages(c.total)) pg = realPages(c.total);
-    }
-    if (!pg) {
-      try { const a = lookupAR({ isbn: it.isbn, title: it.title, author: it.author }); if (a && realPages(a.pages)) pg = realPages(a.pages); } catch (e) {}
-    }
+    const pg = pagesFromCaches(it);
     if (!pg) return;
     it.total = pg;
     it.pages = pg;
@@ -651,6 +654,16 @@ function recoverPages(quiet) {
   };
   store.lent.forEach(fix);
   store.wish.forEach(fix);
+  /* 읽은 책도 같은 캐시에서 전체 쪽수를 채운다 — 읽는 중인 책의 읽은 쪽수는 건드리지 않는다 */
+  store.records.forEach(r => {
+    if (!r || r.deleted || realPages(r.total)) return;
+    const pg = pagesFromCaches(r);
+    if (!pg) return;
+    r.total = pg;
+    if (r.status !== 'reading') r.pages = pg;
+    r.updatedAt = now;
+    n++;
+  });
   if (n) {
     saveStore();
     try { renderAll(); } catch (e) {}

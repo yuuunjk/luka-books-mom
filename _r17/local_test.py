@@ -284,6 +284,20 @@ async def main():
         res['isbn_recover'] = await pg.evaluate("() => store.lent.map(x => x.total)")
         chk('ISBN 캐시로 0쪽 → 48쪽 복구', res['isbn_recover'] == [48], res['isbn_recover'])
 
+        # 읽은 책도 캐시에서 전체 쪽수만 채우고, 읽는 중인 책의 읽은 쪽수는 건드리지 않는다
+        res['rec_recover'] = await pg.evaluate("""() => {
+          const now = Date.now();
+          store.records.push(normRecord({ id:'r1', title:'Test Coverless Forty Eight', author:'', isbn:'9788999999999',
+                                          total:1, pages:1, status:'done', createdAt:now, updatedAt:now }));
+          store.records.push(normRecord({ id:'r2', title:'Test Coverless Forty Eight', author:'', isbn:'9788999999999',
+                                          total:0, pages:3, status:'reading', createdAt:now, updatedAt:now }));
+          saveStore();
+          recoverPages(true);
+          return store.records.map(r => ({id:r.id, total:r.total, pages:r.pages}));
+        }""")
+        chk('읽은 책도 쪽수 복구 · 읽는 중 진행은 그대로',
+            res['rec_recover'] == [{'id': 'r1', 'total': 48, 'pages': 48}, {'id': 'r2', 'total': 48, 'pages': 3}], res['rec_recover'])
+
         await ctx.close()
         await b.close()
     httpd.shutdown()

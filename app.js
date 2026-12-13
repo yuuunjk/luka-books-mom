@@ -860,12 +860,6 @@ const LIB_INFO = {
 };
 /* r14 — 빌린 책을 어느 도서관에서 빌렸는지 (태블릿 「루카의 서재」와 같은 시트 `lib` 칸)
    저장값은 태블릿과 똑같이 wj · bp · il, 기타는 etc. 화면에는 잠원 · 반포 · 상호대차 · 기타로 보여 준다. */
-const LIB_CHOICES = [
-  { k: 'wj', n: '잠원' },
-  { k: 'bp', n: '반포' },
-  { k: 'il', n: '상호대차' },
-  { k: 'etc', n: '기타' }
-];
 /* 어떤 값이 들어와도 절대 터지지 않는 lib 정리 — 시트·다른 기기에서 온 모르는 값도 그대로 살려 둔다 */
 function normLib(v) {
   const s = String(v == null ? '' : v).trim().replace(/[\u0000-\u001f]/g, '').slice(0, 12);
@@ -882,11 +876,6 @@ function libLabel(v) {
   const k = normLib(v);
   if (!k) return '';
   return (LIB_INFO[k] && LIB_INFO[k].short) || String(k).slice(0, 10);
-}
-function libLongName(v) {
-  const k = normLib(v);
-  if (!k) return '';
-  return (LIB_INFO[k] && LIB_INFO[k].name) || String(k).slice(0, 10);
 }
 const LIB_TTL = 24 * 60 * 60 * 1000;
 const libCodeName = code => (LIB_ALL.find(L => L.code === code) || { name: code }).name;
@@ -1722,7 +1711,7 @@ function wishCardHtml(it) {
 function lentCardHtml(it, readSet) {
   it = it || {};
   const due = dueInfo(it.due);
-  const lib = libLabel(it && it.lib);
+  const lib = libLabel(it.lib);
   const done = lentIsRead(it, readSet || readBookSet());
   const badge = due
     ? '<span class="wcount ' + (due.cls === 'over' ? 'mute' : (due.cls === 'soon' || due.cls === 'today' ? 'soon' : '')) + '">' + esc(due.label) + '</span>'

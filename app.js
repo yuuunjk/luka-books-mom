@@ -1741,15 +1741,19 @@ function renderWish() {
 
   /* 칩 숫자 */
   const availN = wishAll.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; }).length;
-  $('chipAllN').textContent = fmt(items.length);
+  $('chipAllN').textContent = fmt(wishAll.length);
   $('chipAvailN').textContent = fmt(availN);
   $('wishChips').hidden = seg !== 'wish';
   $('wishChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.wishFilter));
 
   let list = items;
-  if (ui.wishFilter === 'avail') list = items.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; });
-  else if (ui.wishFilter === 'wj') list = items.filter(it => { const d = libDataOf(it); return !!(d && d.wj); });
-  else if (ui.wishFilter === 'bp') list = items.filter(it => { const d = libDataOf(it); return !!(d && d.bp); });
+  /* r15 — 칩 필터는 「찜한 책」 탭에서만 적용한다. 빌린 책 탭은 고른 칩과 상관없이 늘 빌린 책 전부를 보여 준다.
+     (예전에는 빌린 책 탭에서도 avail·wj·bp가 걸려 빌린 책이 0권으로 사라졌다) */
+  if (seg === 'wish') {
+    if (ui.wishFilter === 'avail') list = wishAll.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; });
+    else if (ui.wishFilter === 'wj') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.wj); });
+    else if (ui.wishFilter === 'bp') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.bp); });
+  }
 
   const box = $('wishList');
   const readSet = readBookSet();   /* 한 번만 계산해 카드마다 넘긴다 */

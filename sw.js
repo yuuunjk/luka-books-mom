@@ -1,4 +1,11 @@
 /* 루카의 서재 매니저 · 오프라인 캐시 (앱 껍데기만 저장, 책·도서관 조회는 항상 네트워크)
+   v1.0.0 r20 — 🐞 화면이 `• 오늘`·`0권` 뼈대만 뜨고 버튼이 먹통이 되던 문제 수정(캐시 불일치) ·
+   앱 껍데기(index.html · app.css · app.js · barcode.js · manifest.json)는 이제 **네트워크 우선** —
+   새 판이 올라오면 HTML·CSS·JS가 늘 같은 판으로 함께 갱신되고, 인터넷이 없을 때만 캐시로 연다 ·
+   캐시 찾기는 주소의 `?v=r20` 같은 물음표 뒤를 무시하고 경로로 맞춰(ignoreSearch),
+   옛 index.html이 새 app.js를 부르거나 그 반대여도 서로 다른 판이 섞이지 않게 함 ·
+   성공한 응답(200)만 캐시에 넣어 빈 응답·오류 페이지가 저장되지 않게 함
+   (화면 판은 v1.0.0 그대로)
    v1.0.0 r19 — 🏛️ 빌린 책 도서관 칩 순서를 「전체 · 잠원 · 반포 · 상호대차 · 기타」로 맞춤(잠원이 반포보다 앞) ·
    도서관을 고르지 않은 빈 값도 「기타」 칸에 넣어 칩 숫자를 다 더하면 전체와 같게 — 빈 값 책도 카드·자세히에 「기타」 배지
    (화면 판은 v1.0.0 그대로)
@@ -58,7 +65,12 @@
    우드 책상 아이콘(파랑·노랑 최종본) ·
    중복 확인 · 큰 청구기호 · 다른 서초 도서관(청구기호·대출가능) · 영어서가 A~Z 눈금자 ·
    플로팅 버튼은 네 탭 모두에 (기록=✏️ 등록, 나머지=🔍 찾기, 따뜻한 테라코타 오렌지 #D46B48) — 손가락으로 끌어 옮기기(8px 넘으면 드래그 · 자리 기억) */
-const CACHE = 'books-note-v1.0.0-r19';
+const CACHE = 'books-note-v1.0.0-r20';
+
+/* 앱 껍데기 — 이 파일들은 새 판이 올라오면 늘 네트워크에서 먼저 받는다(판이 어긋나면 화면이 먹통이 되므로) */
+const SHELL = ['./index.html', './app.css', './barcode.js', './app.js', './manifest.json'];
+
+/* 그 밖의 정적 파일 — 한 번 받으면 캐시에서 바로 열고, 뒤에서 조용히 새 것으로 바꾼다 */
 const ASSETS = [
   './',
   './index.html',
@@ -86,12 +98,58 @@ const ASSETS = [
   './covers/wish2.jpg'
 ];
 
+/* 주소의 물음표 뒤(?v=r20)를 뺀 경로 — 캐시는 늘 이 키로 저장하고 이 키로 찾는다 */
+function keyOf(u) {
+  try {
+    const url = new URL(u, self.location.href);
+    return url.origin + url.pathname;
+  } catch (e) { return u; }
+}
+function isShell(url) {
+  const p = url.pathname.replace(/\/+$/, '');
+  if (p === '' || /\/index\.html$/.test(p)) return true;
+  return SHELL.some(s => p.endsWith(s.slice(1)));
+}
+function isNew(res) {
+  /* 200으로 온 진짜 파일만 캐시에 넣는다 — 오류 페이지·빈 응답·리다이렉트는 넣지 않는다 */
+  return !!res && res.status === 200 && (res.type === 'basic' || res.type === 'default') && res.ok;
+}
+async function putInCache(req, res) {
+  try {
+    if (!isNew(res)) return;
+    const c = await caches.open(CACHE);
+    await c.put(keyOf(req.url), res.clone());
+  } catch (e) {}
+}
+async function findInCache(req) {
+  try {
+    const c = await caches.open(CACHE);
+    return (await c.match(keyOf(req.url))) || (await c.match(req, { ignoreSearch: true })) || null;
+  } catch (e) { return null; }
+}
+
 self.addEventListener('install', e => {
+  /* 앱 껍데기만 먼저 저장하고 바로 켠다 — 어느 파일 하나가 느리다고 설치가 영영 끝나지 않아
+     옛 서비스 워커가 계속 옛 app.js를 내려 주는 상태(화면 먹통)에 다시 빠지지 않게 · 파일마다 8초 제한 */
   e.waitUntil(
-    caches.open(CACHE).then(c => Promise.all(ASSETS.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => null))))
+    caches.open(CACHE)
+      .then(c => Promise.all(SHELL.concat('./').map(u => precache(c, u))))
       .then(() => self.skipWaiting())
   );
 });
+
+async function precache(c, u) {
+  let timer = null;
+  try {
+    const ctl = new AbortController();
+    timer = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch(new Request(u, { cache: 'reload', signal: ctl.signal }));
+    if (isNew(res)) await c.put(keyOf(new URL(u, self.location.href).href), res);
+  } catch (err) {
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 self.addEventListener('activate', e => {
   e.waitUntil(
@@ -99,6 +157,8 @@ self.addEventListener('activate', e => {
       .then(keys => Promise.all(keys.filter(k => /^books-note/.test(k) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+  /* 폰트·표지·아이콘·AR 표는 뒤에서 조용히 받아 둔다(인터넷이 없어도 다음에 바로 열리게) */
+  caches.open(CACHE).then(c => Promise.all(ASSETS.map(u => precache(c, u)))).catch(() => {});
 });
 
 self.addEventListener('fetch', e => {
@@ -108,26 +168,46 @@ self.addEventListener('fetch', e => {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== location.origin) return;   /* 시트·도서관·책 API는 브라우저가 직접 */
 
+  /* 앱 껍데기는 브라우저 HTTP 캐시에 10분짜리 옛 사본이 남아 있어도 서버에 한 번 물어보고 받는다
+     (no-cache = 304면 그대로, 바뀌었으면 새 파일 · 인터넷이 없으면 아래 캐시로) */
+  const fresh = () => {
+    let r = req;
+    try { r = new Request(req, { cache: 'no-cache' }); } catch (err) { r = req; }
+    return fetch(r);
+  };
+
+  /* 화면 열기 — 네트워크 우선, 인터넷이 없을 때만 저장해 둔 화면 */
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
-        return res;
-      }).catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
+      fresh().then(res => {
+        if (isNew(res)) { putInCache(req, res); return res; }
+        return findInCache(req).then(hit => hit || res);
+      }).catch(() => findInCache(req)
+        .then(hit => hit || caches.match('./index.html', { ignoreSearch: true }))
+        .then(hit => hit || caches.match('./'))
+        .then(hit => hit || Response.error()))
     );
     return;
   }
 
+  /* 앱 껍데기 — 네트워크 우선(성공하면 캐시도 갱신), 실패하면 캐시 */
+  if (isShell(url)) {
+    e.respondWith(
+      fresh().then(res => {
+        if (isNew(res)) { putInCache(req, res); return res; }
+        return findInCache(req).then(hit => hit || res);
+      }).catch(() => findInCache(req).then(hit => hit || Response.error()))
+    );
+    return;
+  }
+
+  /* 그 밖의 정적 파일 — 캐시 우선 + 뒤에서 갱신 */
   e.respondWith(
-    caches.match(req).then(hit => {
+    findInCache(req).then(hit => {
       const net = fetch(req).then(res => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-        }
+        if (isNew(res)) putInCache(req, res);
         return res;
-      }).catch(() => hit);
+      }).catch(() => hit || Response.error());
       return hit || net;
     })
   );

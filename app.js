@@ -1763,11 +1763,12 @@ function renderHeader() {
   updateSyncBadge();
 }
 function renderAll() {
-  renderRec();
-  renderWish();
-  renderStats();
-  renderSettings();
-  renderHeader();
+  /* r20 — 한 화면이 실패해도 나머지 화면은 그린다 (통계 계산 하나 때문에 상단 날짜·탭까지 멈추지 않게) */
+  safeStep('기록 그리기', renderRec);
+  safeStep('찜·빌린 그리기', renderWish);
+  safeStep('통계 그리기', renderStats);
+  safeStep('설정 그리기', renderSettings);
+  safeStep('상단 그리기', renderHeader);
 }
 
 /* ---------- 기록 탭 ---------- */
@@ -2273,6 +2274,7 @@ let cardFormOpen = false;
 
 function normCard(c) {
   if (!c || typeof c !== 'object') return null;
+  if (typeof Code128 === 'undefined' || !Code128) return null;   /* r20 — 바코드 모듈이 없어도 시작이 멈추지 않게 */
   const number = Code128.cleanNumber(c.number || '');
   if (!number || !Code128.pickMode(number)) return null;
   return {
@@ -2288,7 +2290,7 @@ function loadCards() {
     const raw = JSON.parse(localStorage.getItem(CARD_KEY) || '[]');
     if (Array.isArray(raw)) arr = raw;
   } catch (e) {}
-  CARDS = arr.map(normCard).filter(Boolean);
+  CARDS = safeStep('회원증 모양', () => arr.map(normCard).filter(Boolean)) || [];
   CARDS.forEach((c, i) => { if (!c.id) c.id = 'c' + (Date.now() + i).toString(36) + Math.random().toString(36).slice(2, 5); });
   if (!cardActive || !CARDS.some(c => c.id === cardActive)) cardActive = CARDS.length ? CARDS[0].id : '';
 }
@@ -2323,6 +2325,10 @@ function removeCard(id) {
 const CARD_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3.2" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="6.7" y="4.6" width="1.1" height="14.8" rx="0.4"/><rect x="9.1" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="12.6" y="4.6" width="1.1" height="14.8" rx="0.4"/><rect x="15.0" y="4.6" width="2.2" height="14.8" rx="0.45"/><rect x="18.6" y="4.6" width="2.2" height="14.8" rx="0.45"/></svg>';
 
 function openCards(id) {
+  if (typeof Code128 === 'undefined' || !Code128) {
+    toast('회원증 모듈을 불러오지 못했어요 · 앱을 다시 열어 주세요');
+    return;
+  }
   if (id) cardActive = id;
   if (!CARDS.some(c => c.id === cardActive)) cardActive = CARDS.length ? CARDS[0].id : '';
   cardFormOpen = false;
@@ -4130,30 +4136,47 @@ function wireFabDrag() {
 /* =========================================================
    시작
    ========================================================= */
+/* r20 — 시작 단계 하나가 예기치 않은 기기 데이터·옛 스크립트 때문에 실패해도,
+   나머지 단계(특히 버튼 배선 wire·wireCards)는 반드시 실행되게 한다.
+   (예전에는 한 단계가 던지면 화면이 `• 오늘`·`0권` 뼈대에서 멈추고 모든 버튼이 먹통이 됐다) */
+function safeStep(name, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    try { console.warn('[시작] ' + name + ' 실패 — 나머지는 그대로 진행해요', e); } catch (e2) {}
+    return undefined;
+  }
+}
+
 function init() {
-  loadSettings();
-  loadStore();
-  recoverPages(true);   /* r17 — 예전에 1쪽·0쪽으로 남은 빌린 책·찜한 책의 쪽수를 이 기기 캐시에서 복구 */
-  loadCards();
-  loadUi();
-  wire();
-  wireCards();
+  safeStep('설정 읽기', loadSettings);
+  safeStep('기록 읽기', loadStore);
+  safeStep('화면 상태 읽기', loadUi);
+
+  /* 버튼 배선을 가장 먼저 — 이 기기에 무엇이 저장돼 있든 탭·등록·동기화가 먹통이 되지 않게 */
+  safeStep('버튼 배선', wire);
+  safeStep('회원증 배선', wireCards);
+
   /* 비밀번호 설정용 잠금 화면(PIN) 처리 */
-  $('lockModes').hidden = true;
-  setLockMode('pin');
-  renderAll();
+  safeStep('잠금 모드', () => { const lm = $('lockModes'); if (lm) lm.hidden = true; setLockMode('pin'); });
+
+  safeStep('회원증 읽기', loadCards);
+  safeStep('쪽수 채우기', () => recoverPages(true));   /* r17 — 예전에 1쪽·0쪽으로 남은 빌린 책·찜한 책의 쪽수를 이 기기 캐시에서 복구 */
+
+  safeStep('화면 그리기', renderAll);
   /* 앱은 잠그지 않는다 — 지난번에 설정 탭에 있었어도 잠금이 켜져 있으면 기록부터 연다 */
   if (ui.tab === 'set' && settingsLockOn()) ui.tab = 'rec';
-  setTab(ui.tab);
-  wireFabDrag();
-  if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => syncBooks(true), 700);
+  safeStep('탭 열기', () => setTab(ui.tab));
+  safeStep('플로팅 버튼', wireFabDrag);
+  if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => safeStep('시트 동기화', () => syncBooks(true)), 700);
   /* 영어책의 빈 AR·잘못 들어간 `1쪽`은 앱을 열 때 내장 표로 채운다 (r12) */
   setTimeout(() => {
-    arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true));
+    safeStep('AR 채우기', () => arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true)));
   }, 1300);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
-  setTimeout(() => { if (ui.tab === 'wish') refreshLibInfo(false); }, 400);
+  setTimeout(() => { if (ui.tab === 'wish') safeStep('도서관 조회', () => refreshLibInfo(false)); }, 400);
 }
-document.addEventListener('DOMContentLoaded', init);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();

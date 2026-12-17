@@ -856,9 +856,12 @@ const ui = {
   lastLibAt: 0,
   findBusy: false
 };
+/* 2026-12-18 — 보던 화면(탭·정렬·장르·필터)은 sessionStorage 에 둔다(사용자: "모든 앱은 종료했다가
+   새로 열면 가장 기본적인 홈화면을 열도록 해"). 같은 창에서 새로고침하면 그대로지만, 앱을 끝까지
+   닫았다 새로 열면 늘 기록 탭부터. 책 기록·찜·빌린 책·설정은 그대로 localStorage 다. */
 function saveUi() {
   try {
-    localStorage.setItem(UI_KEY, JSON.stringify({
+    sessionStorage.setItem(UI_KEY, JSON.stringify({
       tab: ui.tab, sort: ui.sort, genre: ui.genre,
       wishSeg: ui.wishSeg, wishFilter: ui.wishFilter, lentFilter: ui.lentFilter, statsYear: ui.statsYear
     }));
@@ -866,7 +869,7 @@ function saveUi() {
 }
 function loadUi() {
   try {
-    const p = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+    const p = JSON.parse(sessionStorage.getItem(UI_KEY) || '{}');
     if (p && ['rec', 'wish', 'stats', 'set'].includes(p.tab)) ui.tab = p.tab;
     if (p && ['recent', 'old', 'title', 'pages'].includes(p.sort)) ui.sort = p.sort;
     if (p && typeof p.genre === 'string') ui.genre = p.genre;

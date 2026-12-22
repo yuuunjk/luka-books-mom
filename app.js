@@ -1043,7 +1043,7 @@ async function syncBooks(silent) {
   if (syncBusy) return false;
   syncBusy = true;
   const seq = ++syncSeq;
-  updateSyncBadge('syncing');
+  if (!silent) updateSyncBadge('syncing');   /* r23 — 15초 자동 동기화·복귀 동기화는 버튼 글자를 바꾸지 않는다 (깜빡임 방지) */
   let needsPush = false;
   const visibleBefore = store.records.filter(r => !r.deleted).length;
   const shelfBefore = store.wish.filter(x => !x.deleted).length + store.lent.filter(x => !x.deleted).length;
@@ -3943,10 +3943,14 @@ function wire() {
   });
   patternFromBox();
 
-  /* 앱으로 돌아오면 가끔 맞춰 본다 */
+  /* r23 — 앱으로 돌아오면 바로 맞춰 본다 (60초 제한을 없애고, 잠깐 들락날락할 때만 300ms 디바운스 · syncBusy 가드가 겹침을 막는다) */
+  let visSyncTimer = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopCam(); return; }
-    if (syncConfigured() && SETTINGS.autoSync && Date.now() - getLastSync() > 60 * 1000) syncBooks(true);
+    if (syncConfigured() && SETTINGS.autoSync) {
+      clearTimeout(visSyncTimer);
+      visSyncTimer = setTimeout(() => { visSyncTimer = null; syncBooks(true); }, 300);
+    }
     if (ui.tab === 'wish') refreshLibInfo(false);
   });
 }
@@ -4172,6 +4176,11 @@ function init() {
   safeStep('탭 열기', () => setTab(ui.tab));
   safeStep('플로팅 버튼', wireFabDrag);
   if (syncConfigured() && SETTINGS.autoSync) setTimeout(() => safeStep('시트 동기화', () => syncBooks(true)), 700);
+  /* r23 — 화면을 보고 있는 동안 15초마다 조용히 시트와 맞춘다 (태블릿·폰에서 바꾼 책을 바로 받아오게 · syncBusy 가드로 겹치지 않음) */
+  setInterval(() => {
+    if (document.hidden || !syncConfigured() || !SETTINGS.autoSync) return;
+    safeStep('자동 동기화', () => syncBooks(true));
+  }, 15 * 1000);
   /* 영어책의 빈 AR·잘못 들어간 `1쪽`은 앱을 열 때 내장 표로 채운다 (r12) */
   setTimeout(() => {
     safeStep('AR 채우기', () => arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true)));

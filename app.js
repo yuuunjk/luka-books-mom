@@ -2051,7 +2051,7 @@ function lentCardHtml(it, readSet) {
     '<div class="wfoot">' +
       (done
         ? '<button type="button" class="mini solid ret" data-act="ret" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>반납</button>'
-        : '<button type="button" class="mini solid" data-act="done" data-id="' + esc(it.id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>다 읽었어요</button>') +
+        : '<button type="button" class="mini solid" data-act="done" data-id="' + esc(it.id) + '">📖 읽음</button>') +
       '<button type="button" class="mini line" data-act="lib" data-id="' + esc(it.id) + '">서초라이브러리 앱</button>' +
     '</div></div>';
 }
@@ -2864,7 +2864,7 @@ function saveItem() {
     if (i >= 0) store.records[i] = item; else store.records.push(item);
   } else {
     if (ui.item && ui.item.kind === 'wish') removeWish(d.id);
-    if (ui.item && ui.item.kind === 'lent') removeLent(d.id);
+    /* r24 — 빌린 책을 읽은 책으로 바꿔 저장해도 빌린 책 목록에는 그대로 둔다. 빠지는 건 「✓ 반납」을 눌렀을 때만 */
     store.records.push(item);
   }
   afterSave('기록에 담았어요', 'rec');
@@ -3994,16 +3994,18 @@ function lentReturn(id) {
   queueSync();
   toast("'" + it.title + "' 반납했어요");
 }
+/* r24 — 「📖 읽음」 한 번으로 오늘 날짜의 완독 기록을 읽은 책에 담는다.
+   v1.0.0 r11의 「다 읽었어요」와 달리 빌린 책 목록에서 지우지 않는다 —
+   빌린 책 카드는 「✓ 반납 예정 (다 읽음)」 + 「반납」으로 바뀌고, 「반납」(lentReturn)을 눌러야만 빠진다. */
 function lentToDone(id) {
   const it = viewLent().find(x => x.id === id);
   if (!it) return;
   if (isDemo()) { toast('예시 기록에서는 바꿀 수 없어요'); return; }
+  if (lentIsRead(it, readBookSet())) return;   /* 이미 읽은 책은 두 번 담지 않는다 */
   const now = Date.now();
   /* r15 — 빌린 책에 저장해 둔 쪽수를 먼저 쓰고, 없으면 도서관 정보의 쪽수 (r17: 1쪽은 믿지 않는다) */
   const pg = itemPages(it);
-  markGrave('lent', it);
-  store.lent = store.lent.filter(x => x.id !== id);
-  store.records.push(normRecord({
+  const rec = normRecord({
     id: 'r' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     title: it.title, author: it.author, isbn: it.isbn, cover: it.cover,
     total: pg, pages: pg, status: 'done',
@@ -4012,11 +4014,40 @@ function lentToDone(id) {
     genre: it.genre || guessGenre(null, it.title, pg),
     ar: normAr(it.ar),
     date: todayISO(), createdAt: now, updatedAt: now
-  }));
+  });
+  store.records.push(rec);
   saveStore();
   renderAll();
   queueSync();
-  toast(pg > 0 ? '읽은 책으로 옮겼어요 · ' + fmt(pg) + '쪽' : '읽은 책으로 옮겼어요 · 쪽수는 고치기로 채울 수 있어요');
+  toast("'" + rec.title + "'을(를) 읽은 기록에 담았어요 · 다 읽으면 반납해 주세요");
+  enrichLentRead(rec);
+}
+
+/* r24 — 읽음으로 담은 기록의 빈 쪽수·표지·AR을 뒤에서 한 번 더 찾아 채운다 (ISBN 조회 → 내장 AR 표) */
+async function enrichLentRead(rec) {
+  if (!rec || rec.deleted) return;
+  let changed = false;
+  const isbn = normIsbn(rec.isbn || '');
+  if (isbn.length === 13 || isbn.length === 10) {
+    try {
+      const got = await lookupByIsbn(isbn);
+      if (got) {
+        if (got.total > 0 && !(rec.total > 0)) { rec.total = got.total; rec.pages = got.total; changed = true; }
+        if (got.cover && !rec.cover) { rec.cover = fixCover(got.cover); changed = true; }
+        if (got.author && !rec.author) { rec.author = String(got.author).slice(0, 70); changed = true; }
+        if (got.genre && got.genre !== 'etc' && GENRE_MAP[got.genre] && rec.genre !== got.genre) { rec.genre = got.genre; changed = true; }
+      }
+    } catch (e) {}
+  }
+  try {
+    await arLoad();
+    if (arFillOne(rec, Date.now())) changed = true;
+  } catch (e) {}
+  if (!changed) return;
+  rec.updatedAt = Date.now();
+  saveStore();
+  renderAll();
+  queueSync();
 }
 function openLibraryApp(id) {
   const kind = ui.wishSeg === 'wish' ? viewWish() : viewLent();

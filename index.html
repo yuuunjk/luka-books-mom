@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=r21">
 <link rel="icon" href="icon-192.png?v=r21">
-<link rel="stylesheet" href="app.css?v=r20">
+<link rel="stylesheet" href="app.css?v=r25">
 </head>
 <body>
 
@@ -313,6 +313,11 @@
             <button type="button" class="chg" id="btnCoverFind">정보 가져오기</button>
           </div>
         </div>
+        <div class="cover-acts">
+          <button type="button" class="cov-act" id="btnCoverUp">📷 표지 올리기</button>
+          <button type="button" class="cov-act dim" id="btnCoverClear" hidden>표지 지우기</button>
+          <input type="file" id="coverFile" accept="image/*" hidden aria-hidden="true" tabindex="-1">
+        </div>
         <label class="fld"><span>제목 *</span><input class="in" id="fTitle" type="text" autocomplete="off"></label>
         <label class="fld"><span>지은이</span><input class="in" id="fAuthor" type="text" autocomplete="off"></label>
         <div class="two">
@@ -477,7 +482,7 @@
   </div>
 </div>
 
-<script src="barcode.js?v=r24" defer></script>
-<script src="app.js?v=r24" defer></script>
+<script src="barcode.js?v=r25" defer></script>
+<script src="app.js?v=r25" defer></script>
 </body>
 </html>

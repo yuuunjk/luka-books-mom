@@ -693,6 +693,71 @@ function recoverPages(quiet) {
 
 /* ---------- 기록 모양 (시트와 같은 칸) ---------- */
 const fixCover = u => (typeof u === 'string' ? u.trim().replace(/^http:\/\//i, 'https://') : '');
+
+/* v1.0.0 r25 — 📷 표지 사진 직접 올리기
+   고른 사진(카메라·갤러리)을 240×340 안으로 비율을 지켜 줄이고 JPEG data URL 로 만든다.
+   구글 시트 한 칸 한도(50,000자)를 넘지 않게 1차 품질 0.72 결과가 32,000자를 넘으면 품질·크기를 한 단계씩 낮춰
+   항상 35,000자 이하(보통 12,000~25,000자)로 맞춘다. */
+const COVER_W = 240, COVER_H = 340, COVER_MAX_CHARS = 35000, COVER_SOFT_CHARS = 25000;
+const coverIsData = u => /^data:image\//i.test(String(u || ''));
+function compressCoverFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) { reject(new Error('no_file')); return; }
+    if (file.type && !/^image\//i.test(file.type)) { reject(new Error('not_image')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try { resolve(coverCompressImage_(img)); }
+      catch (e) { reject(e); }
+      finally { try { URL.revokeObjectURL(url); } catch (e) {} }
+    };
+    img.onerror = () => { try { URL.revokeObjectURL(url); } catch (e) {} reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+function coverCompressImage_(img) {
+  const iw = img.naturalWidth || img.width || 0, ih = img.naturalHeight || img.height || 0;
+  if (!iw || !ih) throw new Error('decode');
+  let scale = Math.min(1, COVER_W / iw, COVER_H / ih);
+  const make = () => {
+    const w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    return cv;
+  };
+  let cv = make(), out = '';
+  const qualities = [0.72, 0.62, 0.54, 0.46, 0.38, 0.3];
+  for (let round = 0; round < 8; round++) {
+    for (const q of qualities) {
+      out = cv.toDataURL('image/jpeg', q);
+      if (out.length <= COVER_SOFT_CHARS) return out;
+    }
+    if (out.length <= COVER_MAX_CHARS) return out;
+    scale *= 0.82;
+    if (Math.round(iw * scale) < 48 || Math.round(ih * scale) < 48) break;
+    cv = make();
+  }
+  for (const q of [0.5, 0.4, 0.3, 0.2, 0.1]) {
+    out = cv.toDataURL('image/jpeg', q);
+    if (out.length <= COVER_MAX_CHARS) return out;
+  }
+  throw new Error('too_big');
+}
+/* 서버(Apps Script) 버전 비교 — 3.3.2(r31)부터 data:image 표지·표지 지우기를 시트가 안다 */
+function apiAtLeast(v, want) {
+  const a = String(v || '').split('.').map(Number), b = String(want).split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
 function normTagList(t) {
   const arr = Array.isArray(t) ? t : String(t || '').split(',');
   return arr.map(x => String(x || '').trim().replace(/^#/, '')).filter(Boolean).slice(0, 3);
@@ -717,6 +782,7 @@ function normRecord(r) {
     genre: GENRE_MAP[r.genre] ? r.genre : 'etc',
     date: normDateKind(r.date),
     cover: fixCover(r.cover),
+    coverClearedAt: Number(r.coverClearedAt) || 0,
     ar: normAr(r.ar),
     indep: s2Indep(r.indep),
     diff: s2Diff(r.diff),
@@ -739,6 +805,7 @@ function normWish(w) {
     pages: Math.max(0, Math.min(9999, Math.round(Number(w.pages) || Number(w.total) || 0))),
     lang: w.lang === 'en' ? 'en' : (w.lang === 'ko' ? 'ko' : ''),
     cover: fixCover(w.cover),
+    coverClearedAt: Number(w.coverClearedAt) || 0,
     ar: normAr(w.ar),
     note: String(w.note || '').slice(0, 20),
     createdAt: Number(w.createdAt) || Date.now(),
@@ -754,6 +821,7 @@ function normLent(b) {
     author: String(b.author || '').slice(0, 70),
     isbn: normIsbn(b.isbn || '').slice(0, 13),
     cover: fixCover(b.cover),
+    coverClearedAt: Number(b.coverClearedAt) || 0,
     ar: normAr(b.ar),
     /* r16 — 빌린 책도 언어·장르를 기억한다 (빈 값은 '모름'으로 남겨 두고 화면에서 채운다) */
     lang: b.lang === 'en' ? 'en' : (b.lang === 'ko' ? 'ko' : ''),
@@ -987,7 +1055,7 @@ function updateSyncBadge(state) {
 let syncBusy = false, syncTimer = null, syncSeq = 0;
 
 /* 시트에서 받은 찜·빌린 책을 이 폰에 맞춘다 (구버전 스크립트가 안 돌려주면 그대로 둠) */
-function mergeShelf(kind, server) {
+function mergeShelf(kind, server, trustClear) {
   if (!Array.isArray(server)) return false;
   const g = readGraves();
   const graveIds = new Set(g[kind].map(x => x.id));
@@ -1002,7 +1070,10 @@ function mergeShelf(kind, server) {
     if ((s && s.deleted) || n.deleted || graveIds.has(n.id)) return;
     const l = localById.get(n.id);
     if (l) {
-      if (!n.cover && l.cover) n.cover = l.cover;
+      /* r25 — 새 스크립트(3.3.2+)가 더 새 기록으로 빈 표지를 돌려주면 다른 기기에서 표지를 지운 것이다 */
+      const serverCleared = !!trustClear && !n.cover && (Number(n.updatedAt) || 0) >= (Number(l.updatedAt) || 0) && (!!l.cover || !!l.coverClearedAt);
+      if (!n.cover && l.cover && !serverCleared) n.cover = l.cover;
+      if (serverCleared) n.coverClearedAt = l.coverClearedAt || Date.now();
       if (!n.isbn && l.isbn) n.isbn = l.isbn;
       /* r15 — 시트가 아직 쪽수를 저장하지 않아도 이 폰에 있던 쪽수는 잃지 않는다 */
       if (!(n.pages > 0) && l.pages > 0) { n.pages = l.pages; if (!(n.total > 0)) n.total = l.total || l.pages; }
@@ -1058,6 +1129,8 @@ async function syncBooks(silent) {
     });
     if (seq !== syncSeq) return false;
     if (!data || !Array.isArray(data.records)) throw new SyncError('sync_failed');
+    /* r25 — 3.3.2(r31)+ 스크립트는 data:image 표지·표지 지우기(coverClearedAt)를 시트에 담는다 */
+    const trustClear = apiAtLeast(data.api, '3.3.2');
 
     const localNow = store.records;
     const localById = new Map(localNow.map(r => [r.id, r]));
@@ -1067,7 +1140,9 @@ async function syncBooks(silent) {
       const l = localById.get(n.id);
       if (l) {
         if ((Number(l.updatedAt) || 0) > (Number(n.updatedAt) || 0)) { needsPush = true; return l; }
-        if (!n.cover && l.cover) n.cover = l.cover;
+        const serverCleared = trustClear && !n.cover && (Number(n.updatedAt) || 0) >= (Number(l.updatedAt) || 0) && (!!l.cover || !!l.coverClearedAt);
+        if (!n.cover && l.cover && !serverCleared) n.cover = l.cover;
+        if (serverCleared) n.coverClearedAt = l.coverClearedAt || Date.now();
         if (!(n.total > 0) && l.total > 0) n.total = l.total;
         if (!n.isbn && l.isbn) n.isbn = l.isbn;
         ['indep', 'diff', 'density', 'tags'].forEach(f => {
@@ -1090,8 +1165,8 @@ async function syncBooks(silent) {
       if (typeof data.settings.hasNl === 'boolean') SERVER_KEYS.nl = data.settings.hasNl;
       if (typeof data.settings.hasKakao === 'boolean') SERVER_KEYS.kakao = data.settings.hasKakao;
     }
-    const changedWish = mergeShelf('wish', data.wishlist);
-    const changedLent = mergeShelf('lent', data.borrowed);
+    const changedWish = mergeShelf('wish', data.wishlist, trustClear);
+    const changedLent = mergeShelf('lent', data.borrowed, trustClear);
     /* r12: 동기화로 들어온 영어책의 빈 AR도 내장 표로 채운다 */
     setTimeout(() => { arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true)); }, 60);
     saveStore();
@@ -2598,7 +2673,7 @@ function renderDupNote() {
    ========================================================= */
 function blankDraft(status) {
   return {
-    kind: 'rec', id: null, title: '', author: '', isbn: '', total: 0, cover: '',
+    kind: 'rec', id: null, title: '', author: '', isbn: '', total: 0, cover: '', coverClearedAt: 0,
     lang: 'ko', genre: 'etc', status: status || 'done', date: todayISO(), due: '',
     lib: '', ar: 0, createdAt: 0, updatedAt: 0
   };
@@ -2645,6 +2720,7 @@ function fillForm(d) {
   const img = $('fCov'), ph = $('fCovPh');
   if (d.cover) { img.src = d.cover; img.hidden = false; ph.hidden = true; }
   else { img.hidden = true; img.removeAttribute('src'); ph.hidden = false; }
+  if ($('btnCoverClear')) $('btnCoverClear').hidden = !d.cover;
   $('fTitle').value = d.title || '';
   $('fAuthor').value = d.author || '';
   $('fPages').value = d.total || '';
@@ -2729,10 +2805,37 @@ function applyBook(b) {
   const gotPg = Math.round(Number(b.total) || 0);
   const curPg = Math.round(Number(d.total) || 0);
   d.total = (gotPg > 1) ? gotPg : (curPg > 0 ? curPg : gotPg);
-  d.cover = b.cover || d.cover;
+  /* r25 — 내가 찍어 올린 표지(사진)는 책 정보를 가져와도 그대로 둔다 */
+  d.cover = coverIsData(d.cover) ? d.cover : (b.cover || d.cover);
   d.lang = b.lang === 'en' ? 'en' : 'ko';
   d.genre = b.genre || d.genre || guessGenre(b.subjects, b.title, b.total);
   fillForm(d);
+}
+/* v1.0.0 r25 — 📷 고른 사진을 줄여 표지로 넣거나 지운다 */
+async function onCoverFile(e) {
+  const inp = e.target;
+  const f = inp.files && inp.files[0];
+  inp.value = '';
+  if (!f || !ui.draft) return;
+  readForm();
+  try {
+    const url = await compressCoverFile(f);
+    if (!ui.draft) return;
+    ui.draft.cover = url;
+    ui.draft.coverClearedAt = 0;
+    fillForm(ui.draft);
+    toast('표지를 올렸어요 📷');
+  } catch (err) {
+    toast(err && err.message === 'too_big' ? '사진이 너무 커요 · 더 작은 사진으로 올려 주세요' : '사진을 읽지 못했어요');
+  }
+}
+function clearItemCover() {
+  if (!ui.draft || !ui.draft.cover) return;
+  readForm();
+  ui.draft.cover = '';
+  ui.draft.coverClearedAt = Date.now();
+  fillForm(ui.draft);
+  toast('표지를 지웠어요');
 }
 async function findTitle() {
   const q = ($('qTitle').value || '').trim();
@@ -2805,7 +2908,8 @@ function saveItem() {
   const now = Date.now();
   const base = {
     title: title.slice(0, 90), author: author.slice(0, 70), isbn: isbn,
-    cover: d.cover || '', ar: lang === 'en' ? normAr($('fAr') ? $('fAr').value : d.ar) : 0
+    cover: d.cover || '', coverClearedAt: (!d.cover && d.coverClearedAt) ? d.coverClearedAt : 0,
+    ar: lang === 'en' ? normAr($('fAr') ? $('fAr').value : d.ar) : 0
   };
 
   if (status === 'wish') {
@@ -3876,6 +3980,10 @@ function wire() {
     else toast('책 정보를 찾지 못했어요');
   });
   $('btnSave').addEventListener('click', saveItem);
+  /* v1.0.0 r25 — 📷 표지 사진 직접 올리기 · 표지 지우기 */
+  if ($('btnCoverUp')) $('btnCoverUp').addEventListener('click', () => $('coverFile').click());
+  if ($('coverFile')) $('coverFile').addEventListener('change', onCoverFile);
+  if ($('btnCoverClear')) $('btnCoverClear').addEventListener('click', clearItemCover);
 
   /* 상세 */
   $('btnEdit').addEventListener('click', () => {

@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=r21">
 <link rel="icon" href="icon-192.png?v=r21">
-<link rel="stylesheet" href="app.css?v=r25">
+<link rel="stylesheet" href="app.css?v=r26">
 </head>
 <body>
 
@@ -41,6 +41,10 @@
   </header>
 
   <main id="main">
+    <!-- v1.0.0 r26 — 📚 반납 임박 N권 배지 (D-3 이내·연체 포함 · 0권이면 숨김 · 누르면 빌린 책) -->
+    <button type="button" class="due-chip" id="dueChip" hidden>
+      <span class="dc-ico" aria-hidden="true">📚</span><span class="dc-txt">반납 임박 <b id="dueChipN">0</b>권</span><span class="dc-over" id="dueChipOver" hidden></span><span class="dc-go" aria-hidden="true">›</span>
+    </button>
     <!-- ================= 기록 ================= -->
     <section class="pane" id="paneRec">
       <section class="card sum">
@@ -482,7 +486,7 @@
   </div>
 </div>
 
-<script src="barcode.js?v=r25" defer></script>
-<script src="app.js?v=r25" defer></script>
+<script src="barcode.js?v=r26" defer></script>
+<script src="app.js?v=r26" defer></script>
 </body>
 </html>

@@ -58,6 +58,17 @@ h1{font-size:21px;font-weight:700;letter-spacing:-0.03em;line-height:1.2;margin-
 
 /* ---------- scroller ---------- */
 main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-direction:column}
+/* v1.0.0 r26 — 상단 반납 임박 N권 배지 (D-3 이내·연체 포함 · 0권이면 숨김) */
+.due-chip{flex:none;align-self:flex-start;display:inline-flex;align-items:center;gap:5px;height:29px;margin:0 0 8px;padding:0 11px;border-radius:999px;
+  background:#FAF1E0;border:1px solid #E8D7B9;color:#7A6149;font-family:inherit;font-size:11px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  box-shadow:0 1px 2px rgba(46,41,33,.03)}
+.due-chip .dc-ico{font-size:12px;line-height:1}
+.due-chip b{font-weight:700;color:var(--accent-deep)}
+.due-chip .dc-over{font-size:10px;font-weight:700;color:#B24530;background:#FBE4DD;border-radius:999px;padding:1px 6px}
+.due-chip .dc-go{color:#B9A283;font-size:14px;line-height:1;margin-left:1px;transform:translateY(-.5px)}
+.due-chip:active{background:#F3E7D0}
+.due-chip.over{border-color:#EBCDBF;background:#FCEFE8}
+.due-chip.over b{color:#B24530}
 .pane{display:flex;flex-direction:column;flex:1;min-height:0}
 .pane.scroll{overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;display:block;padding-bottom:70px}
 .pane.scroll::-webkit-scrollbar{width:0}

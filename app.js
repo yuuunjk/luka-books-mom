@@ -1846,7 +1846,47 @@ function renderAll() {
   safeStep('찜·빌린 그리기', renderWish);
   safeStep('통계 그리기', renderStats);
   safeStep('설정 그리기', renderSettings);
+  safeStep('반납 임박 배지 그리기', renderDueChip);
   safeStep('상단 그리기', renderHeader);
+}
+
+/* =========================================================
+   v1.0.0 r26 — 상단 「📚 반납 임박 N권」 배지
+   빌린 책 중 반납일이 오늘 기준 D-3 이내(오늘·연체 포함)인 책이 1권 이상일 때만
+   헤더 아래에 조용한 칩으로 띄운다 · 0권이면 숨김 · 누르면 빌린 책 탭 첫 장으로
+   ========================================================= */
+const DUE_CHIP_DAYS = 3;
+function dueSoonList() {
+  return viewLent().map(it => ({ it: it, d: dueInfo(it.due) }))
+    .filter(x => x.d && x.d.days <= DUE_CHIP_DAYS)
+    .sort((a, b) => a.d.days - b.d.days);
+}
+function renderDueChip() {
+  const el = $('dueChip'), n = $('dueChipN'), over = $('dueChipOver');
+  if (!el || !n) return;
+  const dues = dueSoonList();
+  if (!dues.length) { el.hidden = true; return; }
+  const overN = dues.filter(x => x.d.days < 0).length;
+  const todN = dues.filter(x => x.d.days === 0).length;
+  const soonN = dues.length - overN - todN;
+  n.textContent = String(dues.length);
+  if (over) { over.hidden = !overN; over.textContent = overN ? '연체 ' + overN + '권' : ''; }
+  el.classList.toggle('over', overN > 0);
+  const parts = [];
+  if (overN) parts.push('연체 ' + overN + '권');
+  if (todN) parts.push('오늘 ' + todN + '권');
+  if (soonN) parts.push('3일 안 ' + soonN + '권');
+  const tip = '반납 임박 ' + dues.length + '권' + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
+  el.title = tip;
+  el.setAttribute('aria-label', tip + ' · 빌린 책 보기');
+  el.hidden = false;
+}
+function openDueLentList() {
+  ui.wishSeg = 'lent';
+  ui.lentFilter = 'all';
+  saveUi();
+  setTab('wish');
+  const pane = $('paneWish'); if (pane) pane.scrollTop = 0;
 }
 
 /* ---------- 기록 탭 ---------- */
@@ -3751,6 +3791,9 @@ function wire() {
     if (!syncConfigured()) { setTab('set'); setTimeout(() => $('inSyncUrl').focus(), 120); toast('설정에서 시트 주소와 암호를 넣어 주세요'); }
     else syncBooks(false);
   });
+
+  /* r26 — 상단 반납 임박 N권 배지 → 빌린 책 탭 첫 장 */
+  if ($('dueChip')) $('dueChip').addEventListener('click', openDueLentList);
 
   /* 빌린·찜 */
   $('wishSeg').addEventListener('click', e => {

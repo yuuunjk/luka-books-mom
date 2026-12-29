@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   루카의 서재 매니저 v1.0.0 — 엄마 폰용 독서 기록 수첩
+   미니 서재 v1.0.0 — 엄마 폰용 독서 기록 수첩
    태블릿 「루카의 서재」(yuuunjk/luka-books)와 같은 구글 시트·Apps Script를
    그대로 씁니다. 기록 스키마 · 동기화 요청 형식 · 도서/도서관 API 규칙을
    태블릿 앱(v3.4.x)과 같게 맞췄어요.
@@ -1784,7 +1784,7 @@ const viewLentSorted = () => viewLent().slice().sort(byDue);
 /* =========================================================
    화면 그리기
    ========================================================= */
-const TAB_TITLE = { rec: '루카의 서재 매니저', wish: '빌린·찜', stats: '통계', set: '설정' };
+const TAB_TITLE = { rec: '미니 서재', wish: '빌린·찜', stats: '통계', set: '설정' };
 const TAB_ORDER = ['rec', 'wish', 'stats', 'set'];
 
 function setTab(t) {
@@ -1825,7 +1825,7 @@ function syncFabVisibility() {
 function renderHeader() {
   const now = new Date();
   $('hdDate').textContent = now.getFullYear() + '년 ' + (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + DAY_LONG[now.getDay()];
-  $('hdTitle').textContent = TAB_TITLE[ui.tab] || '루카의 서재 매니저';
+  $('hdTitle').textContent = TAB_TITLE[ui.tab] || '미니 서재';
   const sub = $('hdSub');
   if (ui.tab === 'wish') {
     sub.hidden = false;
@@ -1951,7 +1951,9 @@ function sortedRecords(list) {
       return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
     });
   }
-  return arr;
+  /* r28 — 읽는 중인 책은 날짜·정렬 기준과 상관없이 늘 맨 위로 (읽는 중끼리는 고른 정렬 그대로, 그 아래 다 읽은 책) */
+  const isReading = r => !!r && r.status === 'reading';
+  return arr.filter(isReading).concat(arr.filter(r => !isReading(r)));
 }
 function renderRec() {
   const all = viewRecords();
@@ -3234,7 +3236,7 @@ function openAll() {
   $('allBody').innerHTML = list.length
     ? list.map(r => '<button type="button" class="srow" data-kind="rec" data-id="' + esc(r.id) + '">' + coverHtml(r, 'wcov') +
         '<div class="srow-t"><h4>' + esc(r.title) + '</h4><p>' + esc(r.author || '지은이 모름') + ' · ' + pageLabel(r) + '</p>' +
-        '<div class="m">' + esc(dateRowLabel(r.date)) + ' · ' + (r.lang === 'en' ? '영어' : '한글') + ' · ' + esc((GENRE_MAP[r.genre] || GENRE_MAP.etc).n) + '</div></div></button>').join('')
+        '<div class="m">' + esc(r.status === 'reading' ? '읽는 중' : dateRowLabel(r.date)) + ' · ' + (r.lang === 'en' ? '영어' : '한글') + ' · ' + esc((GENRE_MAP[r.genre] || GENRE_MAP.etc).n) + '</div></div></button>').join('')
     : '<div class="empty">아직 담은 책이 없어요</div>';
   openSheet('sheetAll');
 }
@@ -3592,7 +3594,7 @@ function exportJson() {
     app: 'ruka-books-manager', version: VERSION, exportedAt: isoLocal(now) + ' ' + hhmm(now),
     records: store.records, wish: store.wish, lent: store.lent
   };
-  downloadBlob('루카의 서재 매니저 백업 ' + isoLocal(now) + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  downloadBlob('미니 서재 백업 ' + isoLocal(now) + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
   toast('백업 파일을 내려받았어요');
 }
 function exportCsv() {
@@ -3602,7 +3604,7 @@ function exportCsv() {
       r.lang === 'en' ? '영어' : '한글', (GENRE_MAP[r.genre] || GENRE_MAP.etc).n, r.isbn || '']);
   });
   const csv = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-  downloadBlob('루카의 서재 읽은 책 ' + isoLocal(new Date()) + '.csv', csv, 'text/csv;charset=utf-8');
+  downloadBlob('미니 서재 읽은 책 ' + isoLocal(new Date()) + '.csv', csv, 'text/csv;charset=utf-8');
   toast('읽은 책 목록을 내려받았어요');
 }
 

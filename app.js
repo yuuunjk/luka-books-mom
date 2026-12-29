@@ -1891,9 +1891,37 @@ function openDueLentList() {
 
 /* ---------- 기록 탭 ---------- */
 function booksPages(r) { return Number(r.pages) || Number(r.total) || 0; }
+/* v1.0.0 r27 — 읽는 중 책의 현재 쪽수
+   시트 `pages` 칸을 태블릿 「루카의 서재」와 같은 뜻(읽는 중 = 현재 쪽수 · 다 읽음 = 전체 쪽수)으로 쓴다.
+   빈칸은 0, 음수는 0, 전체 쪽수를 넘으면 전체 쪽수로 맞춘다 */
+function pageClamp(v, total) {
+  const cap = Math.max(0, Math.round(Number(total) || 0));
+  let n = Math.round(Number(v) || 0);
+  if (!Number.isFinite(n) || n < 0) n = 0;
+  const top = cap > 0 ? Math.min(9999, cap) : 9999;
+  return Math.min(n, top);
+}
+function readingMeta(r) {
+  const total = Math.max(0, Math.round(Number(r && r.total) || 0));
+  const raw = Math.max(0, Math.round(Number(r && r.pages) || 0));
+  const read = total > 0 ? Math.min(raw, total) : raw;
+  const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(read / total * 100))) : null;
+  return { total: total, read: read, pct: pct };
+}
+function readingLabel(m) {
+  if (m.total > 0) return '📖 ' + fmt(m.read) + ' / ' + fmt(m.total) + '쪽 (' + m.pct + '%)';
+  return '📖 ' + (m.read > 0 ? fmt(m.read) + '쪽 읽음' : '쪽수 미입력');
+}
+function readingProgHtml(r) {
+  const m = readingMeta(r);
+  return '<div class="rpg">' +
+    '<span class="rpg-lbl">' + readingLabel(m) + '</span>' +
+    (m.total > 0 ? '<span class="rpg-bar" aria-hidden="true"><i style="width:' + m.pct + '%"></i></span>' : '') +
+  '</div>';
+}
 function pageLabel(r) {
+  if (r.status === 'reading') return readingLabel(readingMeta(r));
   const total = Number(r.total) || 0, read = Number(r.pages) || 0;
-  if (r.status === 'reading' && total > 0 && read > 0 && read < total) return fmt(read) + '/' + fmt(total) + '쪽';
   return fmt(total || read) + '쪽';
 }
 /* r7 · 읽은 책 검색 — 제목·지은이, 대소문자·앞뒤 공백 무시 */
@@ -2001,11 +2029,13 @@ function rowHtml(r) {
     '<span class="tag' + (r.lang === 'en' ? ' en' : '') + '">' + (r.lang === 'en' ? '영어' : '한글') + '</span>',
     '<span class="tag genre">' + esc((GENRE_MAP[r.genre] || GENRE_MAP.etc).n) + '</span>'
   ].join('');
+  const reading = r.status === 'reading';
   return '<button type="button" class="row" data-kind="rec" data-id="' + esc(r.id) + '">' +
     coverHtml(r) +
     '<div class="rt">' +
-      '<div class="rt-top"><h3>' + esc(r.title) + '</h3><span class="pages">' + pageLabel(r) + '</span></div>' +
+      '<div class="rt-top"><h3>' + esc(r.title) + '</h3>' + (reading ? '' : '<span class="pages">' + pageLabel(r) + '</span>') + '</div>' +
       '<div class="author">' + esc(r.author || '지은이 모름') + '</div>' +
+      (reading ? readingProgHtml(r) : '') +
       '<div class="tags">' + tags + '</div>' +
     '</div></button>';
 }
@@ -2713,7 +2743,7 @@ function renderDupNote() {
    ========================================================= */
 function blankDraft(status) {
   return {
-    kind: 'rec', id: null, title: '', author: '', isbn: '', total: 0, cover: '', coverClearedAt: 0,
+    kind: 'rec', id: null, title: '', author: '', isbn: '', total: 0, pages: 0, cover: '', coverClearedAt: 0,
     lang: 'ko', genre: 'etc', status: status || 'done', date: todayISO(), due: '',
     lib: '', ar: 0, createdAt: 0, updatedAt: 0
   };
@@ -2770,6 +2800,15 @@ function fillForm(d) {
   arFillDraft();   /* r12: 영어책이면 내장 표에서 AR을 찾아 넣는다 */
   $('fGenre').innerHTML = GENRES.map(g => '<option value="' + g.k + '"' + (g.k === (d.genre || 'etc') ? ' selected' : '') + '>' + g.n + '</option>').join('');
   $('fStatus').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === d.status));
+  /* r27 — 읽는 중일 때만 «현재 읽은 쪽수» 칸과 전체 쪽수 이름을 바꾼다 */
+  const reading = d.status === 'reading';
+  if ($('fPagesLbl')) $('fPagesLbl').textContent = reading ? '전체 쪽수' : '쪽수';
+  if ($('fReadPageWrap')) {
+    $('fReadPageWrap').hidden = !reading;
+    const rv = reading ? pageClamp(d.pages, d.total) : 0;
+    if ($('fReadPage')) $('fReadPage').value = rv > 0 ? rv : '';
+  }
+  syncReadPreview();
   const dateWrap = $('fDateWrap'), dueWrap = $('fDueWrap'), libWrap = $('fLibWrap');
   dateWrap.hidden = d.status === 'wish' || d.status === 'lent';
   dueWrap.hidden = d.status !== 'lent';
@@ -2833,6 +2872,17 @@ function readForm() {
   d.ar = d.lang === 'en' ? normAr($('fAr') ? $('fAr').value : d.ar) : 0;
   d.genre = GENRE_MAP[$('fGenre').value] ? $('fGenre').value : d.genre;
   d.due = isExactDate($('fDue').value) ? $('fDue').value : d.due;
+  /* r27 — 읽는 중이면 현재 쪽수를 폼에서 읽어 둔다 */
+  if (d.status === 'reading' && $('fReadPage')) d.pages = pageClamp($('fReadPage').value, d.total);
+}
+/* r27 — 담기·고치기 폼의 «현재 읽은 쪽수 / 전체 쪽수 · %» 미리보기 */
+function syncReadPreview() {
+  const t = Math.max(0, Math.round(Number(($('fPages') || {}).value) || 0));
+  const inp = $('fReadPage');
+  if (inp) inp.max = t > 0 ? String(t) : '9999';
+  const n = pageClamp(inp ? inp.value : '', t);
+  if ($('fReadTotal')) $('fReadTotal').textContent = t > 0 ? fmt(t) : '?';
+  if ($('fReadPct')) $('fReadPct').textContent = t > 0 ? Math.max(0, Math.min(100, Math.round(n / t * 100))) + '%' : '—';
 }
 function applyBook(b) {
   const d = ui.draft;
@@ -2995,9 +3045,19 @@ function saveItem() {
   if (ui.dateMode === 'day') date = isExactDate(inp.value) ? inp.value : '';
   else if (ui.dateMode === 'month') date = /^\d{4}-\d{2}$/.test(inp.value) ? inp.value : '';
   else date = '';
+  /* r27 — 읽는 중이면 «현재 읽은 쪽수»를 pages 칸에 저장 (빈칸 0 · 전체 쪽수 넘으면 전체 쪽수로) */
+  let pages = total, clampMsg = '';
+  if (status === 'reading') {
+    const raw = $('fReadPage') ? $('fReadPage').value : '';
+    const nRaw = Math.round(Number(raw) || 0);
+    pages = pageClamp(raw, total);
+    if (raw !== '' && (nRaw < 0 || (total > 0 && nRaw > total))) {
+      clampMsg = nRaw < 0 ? '0쪽보다 작을 수 없어 0쪽으로 맞췄어요' : '전체 쪽수(' + fmt(total) + '쪽)보다 클 수 없어 ' + fmt(pages) + '쪽으로 맞췄어요';
+    }
+  }
   const item = normRecord(Object.assign({}, base, {
     id: d.id || undefined,
-    total: total, pages: status === 'reading' ? 0 : total,
+    total: total, pages: pages,
     status: status === 'reading' ? 'reading' : 'done',
     lang: lang, genre: genre, date: date,
     indep: d.indep || '', diff: d.diff || '', density: d.density || 0, tags: d.tags || [],
@@ -3011,7 +3071,7 @@ function saveItem() {
     /* r24 — 빌린 책을 읽은 책으로 바꿔 저장해도 빌린 책 목록에는 그대로 둔다. 빠지는 건 「✓ 반납」을 눌렀을 때만 */
     store.records.push(item);
   }
-  afterSave('기록에 담았어요', 'rec');
+  afterSave(clampMsg || '기록에 담았어요', 'rec');
 }
 function afterSave(msg, where) {
   saveStore();
@@ -3082,7 +3142,11 @@ function openDetail(kind, id) {
       '<div class="detail-meta"><span class="tag">' + (it.lang === 'en' ? '영어' : '한글') + '</span><span class="tag genre">' + esc((GENRE_MAP[it.genre] || GENRE_MAP.etc).n) + '</span>' +
       (it.lang === 'en' && it.ar > 0 ? '<span class="tag">AR ' + Number(it.ar).toFixed(1) + '</span>' : '') +
       (it.status === 'reading' ? '<span class="tag">읽는 중</span>' : '') + '</div></div></div>';
-    meta = '<div class="quote">' + esc(dateLongLabel(it.date)) + ' · ' + pageLabel(it) + (it.isbn ? ' · ISBN ' + esc(it.isbn) : '') + '</div>';
+    if (it.status === 'reading') {
+      meta = quickPageHtml(it) + '<div class="quote">' + esc(dateLongLabel(it.date)) + (it.isbn ? ' · ISBN ' + esc(it.isbn) : '') + '</div>';
+    } else {
+      meta = '<div class="quote">' + esc(dateLongLabel(it.date)) + ' · ' + pageLabel(it) + (it.isbn ? ' · ISBN ' + esc(it.isbn) : '') + '</div>';
+    }
   } else if (kind === 'wish') {
     const d = libDataOf(it);
     head = '<div class="detail-big">' + coverHtml(it, 'wcov') + '<div class="dt"><h3>' + esc(it.title) + '</h3><p>' + esc(it.author || '지은이 모름') + '</p>' +
@@ -3106,6 +3170,55 @@ function openDetail(kind, id) {
   $('btnEdit').hidden = demo;
   $('btnDelete').hidden = demo;
   openSheet('sheetDetail');
+}
+
+/* v1.0.0 r27 — 책 자세히: 읽는 중 책의 현재 쪽수 빠른 입력 카드 */
+function quickPageHtml(it) {
+  const m = readingMeta(it);
+  return '<div class="pg-card" id="pgQuick">' +
+    '<div class="pg-lbl"><span id="pgLabel">' + readingLabel(m) + '</span></div>' +
+    '<div class="pg-bar" id="pgBarWrap"' + (m.total > 0 ? '' : ' hidden') + '><i id="pgBar" style="width:' + (m.pct || 0) + '%"></i></div>' +
+    '<div class="pg-edit">' +
+      '<input class="in pg-in" id="pgIn" type="number" inputmode="numeric" min="0" step="1"' + (m.total > 0 ? ' max="' + m.total + '"' : '') +
+        ' value="' + (m.read > 0 ? m.read : '') + '" placeholder="0" aria-label="현재 읽은 쪽수">' +
+      '<span class="pg-of">/ <b id="pgTotal">' + (m.total > 0 ? fmt(m.total) : '?') + '</b>쪽</span>' +
+      '<button type="button" class="pg-save" id="pgSave">저장</button>' +
+    '</div>' +
+  '</div>';
+}
+function pgPreview() {
+  const it = detailRef && detailRef.kind === 'rec' ? findAny('rec', detailRef.id) : null;
+  if (!it) return;
+  const total = Math.max(0, Math.round(Number(it.total) || 0));
+  const inp = $('pgIn');
+  const n = pageClamp(inp ? inp.value : '', total);
+  const m = { total: total, read: n, pct: total > 0 ? Math.max(0, Math.min(100, Math.round(n / total * 100))) : null };
+  const lbl = $('pgLabel'); if (lbl) lbl.textContent = readingLabel(m);
+  const bar = $('pgBar'); if (bar) bar.style.width = (m.pct || 0) + '%';
+}
+function saveQuickPage() {
+  if (!detailRef || detailRef.kind !== 'rec') return;
+  const it = findAny('rec', detailRef.id) || detailRef.item;
+  if (!it || it.status !== 'reading') return;
+  const total = Math.max(0, Math.round(Number(it.total) || 0));
+  const prev = Math.round(Number(it.pages) || 0);
+  const inp = $('pgIn');
+  const raw = inp ? inp.value : '';
+  const nRaw = Math.round(Number(raw) || 0);
+  const next = pageClamp(raw, total);
+  const clamped = raw !== '' && (nRaw < 0 || (total > 0 && nRaw > total));
+  if (next === prev && !clamped) {
+    toast('이미 ' + fmt(next) + '쪽이에요');
+    return;
+  }
+  it.pages = next;
+  it.updatedAt = Date.now();
+  saveStore();
+  renderAll();
+  queueSync();
+  openDetail('rec', it.id);
+  if (clamped) toast(nRaw < 0 ? '0쪽보다 작을 수 없어 0쪽으로 맞췄어요' : '전체 쪽수(' + fmt(total) + '쪽)보다 클 수 없어 ' + fmt(next) + '쪽으로 맞췄어요');
+  else toast('현재 쪽수를 저장했어요 📖');
 }
 
 /* =========================================================
@@ -3774,6 +3887,8 @@ function wire() {
     rsX.addEventListener('click', () => { rsIn.value = ''; rsSync(); rsIn.focus(); });
   }
   $('detailBody').addEventListener('click', e => {
+    /* r27 — 책 자세히의 「현재 읽은 쪽수」 저장 */
+    if (e.target.closest('#pgSave')) { saveQuickPage(); return; }
     const b = e.target.closest('[data-act="others"]');
     if (!b || !detailRef) return;
     const key = detailRef.id;
@@ -3782,6 +3897,11 @@ function wire() {
     const open = (key in ui.others) ? !!ui.others[key] : noneHere;
     ui.others[key] = !open;
     openDetail(detailRef.kind, detailRef.id);
+  });
+  /* r27 — 현재 쪽수 칸에 치는 대로 진행률 미리보기 · Enter 로 저장 */
+  $('detailBody').addEventListener('input', e => { if (e.target && e.target.id === 'pgIn') pgPreview(); });
+  $('detailBody').addEventListener('keydown', e => {
+    if (e.target && e.target.id === 'pgIn' && e.key === 'Enter') { e.preventDefault(); saveQuickPage(); }
   });
   $('allBody').addEventListener('click', e => {
     const row = e.target.closest('[data-kind]');
@@ -3857,6 +3977,9 @@ function wire() {
     openItem({ status: ui.tab === 'wish' ? (ui.wishSeg === 'lent' ? 'lent' : 'wish') : 'done' });
   });
   ['fTitle', 'fAuthor', 'fIsbn'].forEach(id => $(id).addEventListener('input', renderDupNote));
+  /* r27 — 담기·고치기 폼의 「현재 읽은 쪽수 / 전체 쪽수 · %」 미리보기 */
+  if ($('fPages')) $('fPages').addEventListener('input', syncReadPreview);
+  if ($('fReadPage')) $('fReadPage').addEventListener('input', syncReadPreview);
   /* r12: 제목·지은이를 고치거나 영어책으로 바꾸면 AR을 다시 찾아 본다 (직접 넣은 값은 그대로) */
   ['fTitle', 'fAuthor'].forEach(id => $(id).addEventListener('change', () => {
     const d = ui.draft;
@@ -3986,7 +4109,14 @@ function wire() {
     const b = e.target.closest('.chip[data-v]');
     if (!b) return;
     readForm();
-    ui.draft.status = b.dataset.v;
+    const prev = ui.draft.status;
+    const next = b.dataset.v;
+    ui.draft.status = next;
+    /* r27 — 다 읽은 책(100%로 적힌 쪽수)을 「읽는 중」으로 바꾸면 현재 쪽수는 빈칸(0)부터 */
+    if (next === 'reading' && prev !== 'reading') {
+      const t = Math.max(0, Math.round(Number(ui.draft.total) || 0));
+      if (t <= 0 || Math.round(Number(ui.draft.pages) || 0) >= t) ui.draft.pages = 0;
+    }
     fillForm(ui.draft);
   });
   /* r14 — 어느 도서관인가요? (빌린 책일 때만) */

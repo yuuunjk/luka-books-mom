@@ -135,6 +135,11 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .rt-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .rt-top h3{font-size:14px;font-weight:700;letter-spacing:-0.025em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pages{font-size:11px;color:var(--muted);flex:none;font-weight:500}
+/* v1.0.0 r27 — 읽는 중 책 카드의 「📖 45 / 120쪽 (38%)」 + 진행바 */
+.rpg{margin-top:5px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.rpg-lbl{font-size:11px;font-weight:700;color:var(--accent-deep);letter-spacing:-.01em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpg-bar{display:block;height:5px;border-radius:3px;background:var(--track);overflow:hidden}
+.rpg-bar i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .3s}
 .author{font-size:11px;color:var(--ink-2);margin-top:1px;font-weight:500;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tags{display:flex;align-items:center;gap:5px;margin-top:4px;min-width:0}
 .date{font-size:10px;color:var(--muted);font-weight:500;flex:none}
@@ -364,6 +369,12 @@ main{flex:1;min-height:0;overflow:hidden;padding:0 18px 10px;display:flex;flex-d
 .in:focus{border-color:#D9C6A6;background:#FFFDF7}
 .in::placeholder{color:#BCB2A0}
 .in::-webkit-input-placeholder{color:#BCB2A0}
+/* v1.0.0 r27 — 담기·고치기: 읽는 중 «현재 읽은 쪽수 / 전체 쪽수 · %» */
+.rp-row{display:flex;align-items:center;gap:8px}
+.rp-row .in{flex:1;min-width:0;text-align:right;font-weight:700;font-size:14px}
+.rp-of{font-size:11px;color:var(--ink-2);font-weight:500;white-space:nowrap;flex:none}
+.rp-of b{font-weight:700;color:var(--ink)}
+.rp-pct{font-size:12px;font-weight:700;color:var(--accent-deep);background:var(--accent-soft);border-radius:8px;padding:5px 8px;min-width:44px;text-align:center;white-space:nowrap;flex:none}
 textarea.in{height:auto;min-height:64px;padding:9px 11px;line-height:1.5;resize:vertical}
 select.in{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A9282' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 11px center;background-size:12px 12px;padding-right:30px}
 .btnrow{display:flex;gap:8px;margin-top:11px}
@@ -483,6 +494,17 @@ select.in{-webkit-appearance:none;appearance:none;background-image:url("data:ima
 .detail-big .dt h3{font-size:16px;font-weight:700;letter-spacing:-0.02em;line-height:1.25}
 .detail-big .dt p{font-size:11.5px;color:var(--ink-2);margin-top:4px;line-height:1.4}
 .quote{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.6;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px}
+/* v1.0.0 r27 — 책 자세히: 읽는 중 책의 현재 쪽수 빠른 입력 카드 */
+.pg-card{margin-top:10px;padding:11px 12px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.pg-lbl{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--accent-deep);letter-spacing:-.01em;line-height:1.3}
+.pg-bar{height:6px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:7px}
+.pg-bar i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width .25s}
+.pg-edit{display:flex;align-items:center;gap:7px;margin-top:9px}
+.pg-in{flex:1;min-width:0;height:40px;font-weight:700;font-size:14px;text-align:right}
+.pg-of{font-size:11px;color:var(--ink-2);font-weight:500;white-space:nowrap;flex:none}
+.pg-of b{font-weight:700;color:var(--ink)}
+.pg-save{height:40px;padding:0 15px;border-radius:11px;background:var(--accent);color:#FFF9EE;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(111,83,51,.16);flex:none;white-space:nowrap}
+.pg-save:active{filter:brightness(.96)}
 
 /* toast */
 .toast{position:fixed;left:50%;bottom:146px;transform:translate(-50%,10px);z-index:200;max-width:88vw;

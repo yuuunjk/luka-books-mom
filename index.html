@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=r21">
 <link rel="icon" href="icon-192.png?v=r21">
-<link rel="stylesheet" href="app.css?v=r26">
+<link rel="stylesheet" href="app.css?v=r27">
 </head>
 <body>
 
@@ -325,7 +325,7 @@
         <label class="fld"><span>제목 *</span><input class="in" id="fTitle" type="text" autocomplete="off"></label>
         <label class="fld"><span>지은이</span><input class="in" id="fAuthor" type="text" autocomplete="off"></label>
         <div class="two">
-          <label class="fld"><span>쪽수</span><input class="in" id="fPages" type="number" inputmode="numeric" min="0" max="9999" placeholder="예: 120"></label>
+          <label class="fld"><span id="fPagesLbl">쪽수</span><input class="in" id="fPages" type="number" inputmode="numeric" min="0" max="9999" placeholder="예: 120"></label>
           <label class="fld"><span>ISBN</span><input class="in" id="fIsbn" type="text" inputmode="numeric" autocomplete="off" placeholder="없어도 돼요"></label>
         </div>
         <div class="fld" id="draftLibWrap" hidden><span>🏛️ 서초구립도서관</span>
@@ -337,6 +337,14 @@
             <button type="button" class="chip" data-v="reading">읽는 중</button>
             <button type="button" class="chip" data-v="wish">찜한 책</button>
             <button type="button" class="chip" data-v="lent">빌린 책</button>
+          </div>
+        </div>
+        <!-- v1.0.0 r27 — 읽는 중 책의 현재 쪽수 (전체 쪽수·진행률 자동) -->
+        <div class="fld" id="fReadPageWrap" hidden><span>현재 읽은 쪽수</span>
+          <div class="rp-row">
+            <input class="in" id="fReadPage" type="number" inputmode="numeric" min="0" max="9999" placeholder="예: 45" aria-label="현재 읽은 쪽수">
+            <span class="rp-of">/ <b id="fReadTotal">?</b>쪽</span>
+            <b class="rp-pct" id="fReadPct">—</b>
           </div>
         </div>
         <div class="fld" id="fDateWrap"><span>완독일</span>
@@ -486,7 +494,7 @@
   </div>
 </div>
 
-<script src="barcode.js?v=r26" defer></script>
-<script src="app.js?v=r26" defer></script>
+<script src="barcode.js?v=r27" defer></script>
+<script src="app.js?v=r27" defer></script>
 </body>
 </html>

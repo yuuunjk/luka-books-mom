@@ -1,6 +1,5 @@
-@font-face{font-family:'BusanDandiGothic';src:url('assets/busanL.woff2') format('woff2');font-weight:300;font-display:block}
-@font-face{font-family:'BusanDandiGothic';src:url('assets/busanM.woff2') format('woff2');font-weight:500;font-display:block}
-@font-face{font-family:'BusanDandiGothic';src:url('assets/busanB.woff2') format('woff2');font-weight:700;font-display:block}
+/* v1.0.0 r29 — 🔤 글꼴을 「마포한아름체」(서울 마포구 공개 서체 · MapoHanareum)로 통일 — 눈누 공식 배포(projectnoonnu/noonfonts_2001 MapoPeacefullA.woff)를 woff2로 묶어 저장소에 함께 둔다(assets/MapoHanareum.woff2). 한 벌(Regular)이라 굵기는 브라우저 합성 굵기로 낸다. */
+@font-face{font-family:'MapoHanareum';src:url('assets/MapoHanareum.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
 
 :root{
   --bg:#F5F0E6;
@@ -22,7 +21,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
 html,body{background:#EFE7D8}
-body{font-family:'BusanDandiGothic',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--ink);font-weight:500;font-feature-settings:"tnum";letter-spacing:-0.01em;display:flex;justify-content:center;min-height:100dvh}
+body{font-family:'MapoHanareum',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--ink);font-weight:500;font-feature-settings:"tnum";letter-spacing:-0.01em;display:flex;justify-content:center;min-height:100dvh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;letter-spacing:inherit;-webkit-tap-highlight-color:transparent}
 input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 img{display:block}

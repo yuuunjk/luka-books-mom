@@ -2609,10 +2609,21 @@ function wireCards() {
 /* =========================================================
    시트 · 메뉴 같은 작은 창
    ========================================================= */
+/* v1.0.0 r30 — 시트는 늘 맨 위부터: 책 찾기(등록) 화면은 맨 위 「바코드로 찍기」 버튼부터 보이게,
+   지난번에 내려 둔 스크롤 위치가 남지 않도록 열 때마다 스크롤을 맨 위로 되돌린다. */
+function resetSheetScroll(el) {
+  if (!el) return;
+  el.scrollTop = 0;
+  el.querySelectorAll('.sheet-b, .sheet-p, .cards-p').forEach(s => { s.scrollTop = 0; });
+}
 function openSheet(id) {
   const el = $(id);
   if (!el) return;
   el.hidden = false;
+  const reset = () => resetSheetScroll(el);
+  reset();
+  requestAnimationFrame(reset);
+  setTimeout(reset, 80);   /* 내용이 자리를 잡은 뒤에도 한 번 더 */
 }
 function closeSheet(id) {
   const el = $(id);
@@ -2783,6 +2794,8 @@ function openItem(opts) {
   fillForm(d);
   if (!searching) stopCam();
   openSheet('sheetItem');
+  resetSheetScroll($('sheetItem'));   /* 책 찾기·고치기 모두 맨 위(바코드 버튼)부터 */
+  requestAnimationFrame(() => resetSheetScroll($('sheetItem')));
   if (opts.scan && !ui.item) setTimeout(startCam, 220);
 }
 function fillForm(d) {

@@ -1191,6 +1191,7 @@ async function syncBooks(silent) {
   } finally {
     syncBusy = false;
     if (needsPush) queueSync();
+    else maybeSwReload();   /* r31 — 동기화를 끝냈으면 미뤄 둔 새 판 반영 */
   }
 }
 function queueSync() {
@@ -1878,8 +1879,53 @@ function renderDueChip() {
   if (soonN) parts.push('3일 안 ' + soonN + '권');
   const tip = '반납 임박 ' + dues.length + '권' + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
   el.title = tip;
-  el.setAttribute('aria-label', tip + ' · 빌린 책 보기');
+  el.setAttribute('aria-label', tip + ' · 눌러서 모아 보기');
   el.hidden = false;
+  if ($('sheetDue') && !$('sheetDue').hidden) renderDueList();
+}
+/* v1.0.0 r31 — 「반납 임박 N권」 배지를 누르면 급한 책만 모아 보여 주는 팝업
+   (연체 → D-day → D-1 → D-2 → D-3 순서 · 각 줄: 표지·제목·도서관·반납일·배지·다 읽음 여부 · 줄을 누르면 책 자세히 · 바로 읽음/반납) */
+function dueBadgeLabel(d) {
+  if (d.days < 0) return '연체 ' + Math.abs(d.days) + '일';
+  if (d.days === 0) return 'D-day';
+  return 'D-' + d.days;
+}
+function dueRowHtml(it, d, readSet) {
+  it = it || {};
+  const done = lentIsRead(it, readSet);
+  const lib = libLabel(it.lib);
+  const when = parseSyncDate(it.due) ? dueText(it.due) + ' 반납' : dueShortText(it.due);
+  const overCls = d.days < 0 ? 'over' : 'soon';
+  const ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>';
+  return '<div class="due-row' + (done ? ' done' : '') + '" data-kind="lent" data-id="' + esc(it.id) + '">' +
+    coverHtml(it, 'wcov') +
+    '<div class="dr-t"><h4>' + esc(it.title) + '</h4>' +
+      '<p>' + (lib ? '<span class="libtag">🏛️ ' + esc(lib) + '</span>' : '') + '<span>' + esc(when) + '</span>' +
+        (done ? '<span class="dr-read">✓ 다 읽음</span>' : '') + '</p></div>' +
+    '<div class="dr-r"><span class="wcount ' + overCls + '">' + esc(dueBadgeLabel(d)) + '</span>' +
+      (done
+        ? '<button type="button" class="mini solid ret" data-act="ret" data-id="' + esc(it.id) + '">' + ico + '반납</button>'
+        : '<button type="button" class="mini solid" data-act="done" data-id="' + esc(it.id) + '">📖 읽음</button>') +
+    '</div></div>';
+}
+function renderDueList() {
+  const box = $('dueList'); if (!box) return 0;
+  const dues = dueSoonList();
+  const h = $('dueH'); if (h) h.textContent = '반납 임박 ' + dues.length + '권';
+  if (!dues.length) {
+    box.innerHTML = '<div class="empty"><b>반납 임박한 책이 없어요</b>3일 안에 반납할 책이 생기면 여기 모아 보여 줄게요</div>';
+    return 0;
+  }
+  const readSet = readBookSet();
+  box.innerHTML = dues.map(x => {
+    try { return dueRowHtml(x.it, x.d, readSet); }
+    catch (e) { console.warn('반납 임박 줄을 그리지 못했어요', x.it, e); return ''; }
+  }).join('');
+  return dues.length;
+}
+function openDuePopup() {
+  if (!renderDueList()) { toast('반납 임박한 책이 없어요'); return; }
+  openSheet('sheetDue');
 }
 function openDueLentList() {
   ui.wishSeg = 'lent';
@@ -2609,29 +2655,86 @@ function wireCards() {
 /* =========================================================
    시트 · 메뉴 같은 작은 창
    ========================================================= */
-/* v1.0.0 r30 — 시트는 늘 맨 위부터: 책 찾기(등록) 화면은 맨 위 「바코드로 찍기」 버튼부터 보이게,
-   지난번에 내려 둔 스크롤 위치가 남지 않도록 열 때마다 스크롤을 맨 위로 되돌린다. */
+/* v1.0.0 r31 — 시트는 늘 맨 위부터: 책 찾기(등록) 화면은 맨 위 「바코드로 찍기」 버튼부터 보이게.
+   안드로이드 Chrome 은 display:none 으로 숨겼던 스크롤 상자를 다시 열 때 옛 스크롤 위치를 되살리고,
+   포커스·키보드·스크롤 복원으로 열린 직후에 스스로 스크롤을 내리기도 한다.
+   그래서 열자마자 · 다음 프레임(2번) · 애니메이션/전환 끝 · 60/100/250/450/700ms 뒤에 다시 0으로 잡고,
+   사용자가 손대기 전(최대 1.2초)에는 스크롤이 생기면 그때마다 맨 위로 되돌린다. */
 function resetSheetScroll(el) {
   if (!el) return;
-  el.scrollTop = 0;
-  el.querySelectorAll('.sheet-b, .sheet-p, .cards-p').forEach(s => { s.scrollTop = 0; });
+  try { el.scrollTop = 0; el.scrollLeft = 0; } catch (e) {}
+  el.querySelectorAll('.sheet-b, .sheet-p, .cards-p').forEach(s => {
+    try { s.scrollTop = 0; s.scrollLeft = 0; } catch (e) {}
+  });
+}
+const sheetTopHolds = new WeakMap();
+function holdSheetTop(el) {
+  if (!el) return;
+  const prev = sheetTopHolds.get(el);
+  if (prev) prev.stop();
+  const panel = el.querySelector('.sheet-p');
+  const body = el.querySelector('.sheet-b');
+  let stopped = false;
+  let guard = null;
+  const reset = () => { if (!stopped && !el.hidden) resetSheetScroll(el); };
+  reset();
+  requestAnimationFrame(() => { reset(); requestAnimationFrame(reset); });
+  const timers = [60, 100, 250, 450, 700].map(ms => setTimeout(reset, ms));
+  if (panel) {
+    panel.addEventListener('animationend', reset);
+    panel.addEventListener('transitionend', reset);
+  }
+  el.addEventListener('animationend', reset);
+  el.addEventListener('transitionend', reset);
+  const onScroll = () => { if (body && body.scrollTop !== 0) body.scrollTop = 0; };
+  if (body) body.addEventListener('scroll', onScroll, { passive: true });
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    timers.forEach(clearTimeout);
+    clearTimeout(guard);
+    if (panel) {
+      panel.removeEventListener('animationend', reset);
+      panel.removeEventListener('transitionend', reset);
+    }
+    el.removeEventListener('animationend', reset);
+    el.removeEventListener('transitionend', reset);
+    if (body) body.removeEventListener('scroll', onScroll);
+    ['touchstart', 'pointerdown', 'wheel', 'keydown', 'mousedown'].forEach(ev => el.removeEventListener(ev, stop));
+  };
+  /* 사용자가 직접 만지기 시작하면(또는 1.2초가 지나면) 스크롤 고정을 풀어 자유롭게 내려 볼 수 있게 */
+  ['touchstart', 'pointerdown', 'wheel', 'keydown', 'mousedown'].forEach(ev => el.addEventListener(ev, stop, { passive: true }));
+  guard = setTimeout(stop, 1200);
+  sheetTopHolds.set(el, { stop });
 }
 function openSheet(id) {
   const el = $(id);
   if (!el) return;
   el.hidden = false;
-  const reset = () => resetSheetScroll(el);
-  reset();
-  requestAnimationFrame(reset);
-  setTimeout(reset, 80);   /* 내용이 자리를 잡은 뒤에도 한 번 더 */
+  holdSheetTop(el);
 }
 function closeSheet(id) {
   const el = $(id);
   if (!el) return;
   el.hidden = true;
   if (id === 'sheetItem') stopCam();
+  maybeSwReload();   /* r31 — 새 판이 준비돼 있었고 시트를 닫았으면 지금 새 판으로 */
 }
 const openSheets = () => [...document.querySelectorAll('.sheet')].filter(s => !s.hidden);
+/* v1.0.0 r31 — 새 판(서비스 워커)이 준비됐을 때 지금 하던 일이 없으면 바로 새 판으로 연다 */
+let swPendingReload = false;
+let swReloading = false;
+function maybeSwReload() {
+  if (!swPendingReload || swReloading) return;
+  if (document.visibilityState !== 'visible') return;
+  if (openSheets().length > 0) return;
+  if (cam.active || cam.loading) return;
+  if (syncBusy || syncTimer) return;   /* 방금 담은 책이 시트로 올라가는 중이면 그걸 끝내고 */
+  if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  swReloading = true;
+  swPendingReload = false;
+  location.reload();
+}
 
 /* 확인 창 (Promise) */
 let askResolve = null;
@@ -2793,9 +2896,7 @@ function openItem(opts) {
 
   fillForm(d);
   if (!searching) stopCam();
-  openSheet('sheetItem');
-  resetSheetScroll($('sheetItem'));   /* 책 찾기·고치기 모두 맨 위(바코드 버튼)부터 */
-  requestAnimationFrame(() => resetSheetScroll($('sheetItem')));
+  openSheet('sheetItem');   /* r31 — 책 찾기·고치기 모두 맨 위(「바코드로 찍기」 버튼)부터 — holdSheetTop 이 열린 뒤 여러 번 잡는다 */
   if (opts.scan && !ui.item) setTimeout(startCam, 220);
 }
 function fillForm(d) {
@@ -3927,8 +4028,21 @@ function wire() {
     else syncBooks(false);
   });
 
-  /* r26 — 상단 반납 임박 N권 배지 → 빌린 책 탭 첫 장 */
-  if ($('dueChip')) $('dueChip').addEventListener('click', openDueLentList);
+  /* r26 — 상단 반납 임박 N권 배지 → r31: 급한 책만 모아 보여 주는 팝업 */
+  if ($('dueChip')) $('dueChip').addEventListener('click', openDuePopup);
+  if ($('dueList')) $('dueList').addEventListener('click', e => {
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      const id = act.dataset.id;
+      if (act.dataset.act === 'done') lentToDone(id);
+      else if (act.dataset.act === 'ret') lentReturn(id);
+      if (!renderDueList()) closeSheet('sheetDue');
+      return;
+    }
+    const row = e.target.closest('[data-kind]');
+    if (row) { closeSheet('sheetDue'); openDetail(row.dataset.kind, row.dataset.id); }
+  });
+  if ($('btnDueAll')) $('btnDueAll').addEventListener('click', () => { closeSheet('sheetDue'); openDueLentList(); });
 
   /* 빌린·찜 */
   $('wishSeg').addEventListener('click', e => {
@@ -4512,8 +4626,34 @@ function init() {
   setTimeout(() => {
     safeStep('AR 채우기', () => arBackfill({ quiet: true }).then(() => recoverPages(true), () => recoverPages(true)));
   }, 1300);
+  /* v1.0.0 r31 — 새 판 자동 반영: 앱을 다시 열 때마다(보이게 될 때) sw.js 를 확인하고,
+     새 서비스 워커가 자리를 잡으면(controllerchange) 화면도 새 판으로 다시 연다.
+     시트를 열었거나 입력 중이면 지금 하던 일을 지키고, 시트를 닫았을 때 새 판으로 바꾼다. */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    window.addEventListener('load', () => {
+      const hadCtrl = !!navigator.serviceWorker.controller;   /* 첫 설치 때는 새로고침하지 않는다 */
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadCtrl) return;
+        swPendingReload = true;
+        maybeSwReload();
+      });
+      let lastSwCheck = 0;
+      const checkSwUpdate = force => {
+        const now = Date.now();
+        if (!force && now - lastSwCheck < 30000) return;
+        lastSwCheck = now;
+        try {
+          navigator.serviceWorker.getRegistration().then(r => { if (r) r.update().catch(() => {}); }).catch(() => {});
+        } catch (e) {}
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { maybeSwReload(); checkSwUpdate(false); }
+      });
+      window.addEventListener('online', () => checkSwUpdate(false));
+      window.addEventListener('pageshow', e => { if (e.persisted) checkSwUpdate(true); });
+      setInterval(() => { if (document.visibilityState === 'visible') checkSwUpdate(false); }, 5 * 60 * 1000);
+    });
   }
   setTimeout(() => { if (ui.tab === 'wish') safeStep('도서관 조회', () => refreshLibInfo(false)); }, 400);
 }

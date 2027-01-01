@@ -152,6 +152,6 @@ index.html   화면
 app.css      디자인 (부산단디고딕 300/500/700 · 베이지 #F5F0E6 / #FFFCF6)
 app.js       기록·동기화·도서/도서관 조회·통계·잠금
 barcode.js   도서관 회원증 Code 128 바코드 (순수 JS SVG)
-sw.js        오프라인 캐시 (books-note-v1.0.0-r28 · 앱 껍데기는 네트워크 우선)
+sw.js        오프라인 캐시 (books-note-v1.0.0-r31 · 앱 껍데기는 네트워크 우선 · 새 판은 자동 반영)
 manifest.json · icon-*.png · assets/ · covers/(예시 기록 표지)
 ```

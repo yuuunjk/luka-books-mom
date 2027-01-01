@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=r21">
 <link rel="icon" href="icon-192.png?v=r21">
-<link rel="stylesheet" href="app.css?v=r30">
+<link rel="stylesheet" href="app.css?v=r31">
 </head>
 <body>
 
@@ -284,10 +284,13 @@
       </button>
     </div>
     <div class="sheet-b" id="itemBody">
-      <button type="button" class="btn pri wide scan-wide find-only" id="btnCam" aria-label="바코드로 찍어서 찾기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8"/><path d="M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8"/><path d="M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16"/><path d="M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16"/><path d="M7 9v6M10.5 8.5v7M14 9v6M17 8.5v7"/></svg>
-        <span id="btnCamTxt">바코드로 찍기</span>
-      </button>
+      <!-- v1.0.0 r31 — 「바코드로 찍기」를 스티키 상자에 넣어 늘 맨 위에 붙어 있게 -->
+      <div class="scan-hold find-only">
+        <button type="button" class="btn pri wide scan-wide" id="btnCam" aria-label="바코드로 찍어서 찾기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8"/><path d="M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8"/><path d="M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16"/><path d="M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16"/><path d="M7 9v6M10.5 8.5v7M14 9v6M17 8.5v7"/></svg>
+          <span id="btnCamTxt">바코드로 찍기</span>
+        </button>
+      </div>
       <div class="search-top find-only" style="margin-top:7px">
         <input class="in" id="qTitle" type="search" enterkeyhint="search" placeholder="책 제목이나 지은이" autocomplete="off">
         <button type="button" class="btn sec" id="btnFindTitle">찾기</button>
@@ -459,6 +462,23 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- ================= 반납 임박 (r31) ================= -->
+<div class="sheet" id="sheetDue" hidden>
+  <div class="sheet-p">
+    <div class="sheet-h">
+      <h2 id="dueH">반납 임박</h2>
+      <button type="button" class="sheet-x" data-close="sheetDue" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-b">
+      <div class="due-sub">3일 안에 반납할 책이에요 · 급한 순서로 모아 두었어요</div>
+      <div id="dueList"></div>
+    </div>
+    <div class="sheet-f">
+      <button type="button" class="btn sec" id="btnDueAll">빌린 책 전체 보기</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================= 잠금 ================= -->
 <div class="lock" id="lockScreen" hidden>
   <div class="lock-in">
@@ -494,7 +514,7 @@
   </div>
 </div>
 
-<script src="barcode.js?v=r30" defer></script>
-<script src="app.js?v=r30" defer></script>
+<script src="barcode.js?v=r31" defer></script>
+<script src="app.js?v=r31" defer></script>
 </body>
 </html>

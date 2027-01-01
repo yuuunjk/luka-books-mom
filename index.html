@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=r21">
 <link rel="icon" href="icon-192.png?v=r21">
-<link rel="stylesheet" href="app.css?v=r31">
+<link rel="stylesheet" href="app.css?v=r32">
 </head>
 <body>
 
@@ -98,18 +98,23 @@
         <button type="button" class="on" data-k="wish">찜한 책 <b id="wishSegN">0</b></button>
         <button type="button" data-k="lent">빌린 책 <b id="lentSegN">0</b></button>
       </div>
-      <div class="wchips" id="wishChips">
-        <button type="button" class="wchip on" data-f="all">전체 <span class="n" id="chipAllN">0</span></button>
-        <button type="button" class="wchip" data-f="avail">대출가능 <span class="n" id="chipAvailN">0</span></button>
-        <button type="button" class="wchip" data-f="wj">잠원</button>
-        <button type="button" class="wchip" data-f="bp">반포</button>
+      <!-- v1.0.0 r32 — 찜한 책 칩 한 줄: 전체 · 한글 · 영어 · 잠원 · 반포 · 타도서관 (+권수 · 하나만 고른다) · 잠원/반포/타도서관은 지금 대출가능인 책 -->
+      <div class="wchips" id="wishChips" role="group" aria-label="찜한 책 보기">
+        <button type="button" class="wchip on" data-f="all" aria-pressed="true">전체 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="ko" aria-pressed="false">한글 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="en" aria-pressed="false">영어 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="wj" aria-pressed="false">잠원 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="bp" aria-pressed="false">반포 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="others" aria-pressed="false">타도서관 <span class="n">0</span></button>
       </div>
-      <div class="wchips" id="lentChips" hidden>
-        <button type="button" class="wchip on" data-f="all">전체 <span class="n" id="lchipAllN">0</span></button>
-        <button type="button" class="wchip" data-f="wj">잠원 <span class="n" id="lchipWjN">0</span></button>
-        <button type="button" class="wchip" data-f="bp">반포 <span class="n" id="lchipBpN">0</span></button>
-        <button type="button" class="wchip" data-f="il">상호대차 <span class="n" id="lchipIlN">0</span></button>
-        <button type="button" class="wchip" data-f="etc">기타 <span class="n" id="lchipEtcN">0</span></button>
+      <div class="wlibnote" id="wishLibNote" hidden></div>
+      <!-- v1.0.0 r32 — 빌린 책 칩 한 줄: 전체 · 한글 · 영어 · 읽음 · 반납 임박(D-3 이내·오늘·연체 포함) (+권수 · 하나만 고른다) -->
+      <div class="wchips" id="lentChips" role="group" aria-label="빌린 책 보기" hidden>
+        <button type="button" class="wchip on" data-f="all" aria-pressed="true">전체 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="ko" aria-pressed="false">한글 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="en" aria-pressed="false">영어 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="read" aria-pressed="false">읽음 <span class="n">0</span></button>
+        <button type="button" class="wchip" data-f="due" aria-pressed="false">반납 임박 <span class="n">0</span></button>
       </div>
       <div id="wishList"></div>
       <div class="wishnote">
@@ -514,7 +519,7 @@
   </div>
 </div>
 
-<script src="barcode.js?v=r31" defer></script>
-<script src="app.js?v=r31" defer></script>
+<script src="barcode.js?v=r32" defer></script>
+<script src="app.js?v=r32" defer></script>
 </body>
 </html>

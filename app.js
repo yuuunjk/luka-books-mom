@@ -942,8 +942,8 @@ function loadUi() {
     if (p && ['recent', 'old', 'title', 'pages'].includes(p.sort)) ui.sort = p.sort;
     if (p && typeof p.genre === 'string') ui.genre = p.genre;
     if (p && ['wish', 'lent'].includes(p.wishSeg)) ui.wishSeg = p.wishSeg;
-    if (p && ['all', 'avail', 'wj', 'bp'].includes(p.wishFilter)) ui.wishFilter = p.wishFilter;
-    if (p && LENT_LIB_FILTERS.includes(p.lentFilter)) ui.lentFilter = p.lentFilter;
+    if (p && WISH_VIEWS.includes(p.wishFilter)) ui.wishFilter = p.wishFilter;   /* r32 — 찜한 책 칩(전체·한글·영어·잠원·반포·타도서관) */
+    if (p && LENT_VIEWS.includes(p.lentFilter)) ui.lentFilter = p.lentFilter;   /* r32 — 빌린 책 칩(전체·한글·영어·읽음·반납 임박) · 예전 도서관 칩 값은 「전체」로 */
     if (p && /^\d{4}$/.test(String(p.statsYear || ''))) ui.statsYear = String(p.statsYear);
   } catch (e) {}
 }
@@ -1244,15 +1244,19 @@ function libLabel(v) {
   if (!k) return '기타';
   return (LIB_INFO[k] && LIB_INFO[k].short) || String(k).slice(0, 10);
 }
-/* r15 — 빌린 책 도서관 칩: 어느 도서관에서 빌렸는지(lib)로 나눈다.
-   잠원·반포·상호대차는 그대로, 기타 도서관·모르는 값·빈 값은 모두 「기타」 — 그래서 칩 숫자를 다 더하면 전체와 같다. */
-const LENT_LIB_FILTERS = ['all', 'wj', 'bp', 'il', 'etc'];   /* r19 — 화면 순서 그대로 전체 · 잠원 · 반포 · 상호대차 · 기타 */
-const LENT_LIB_NAME = { wj: '잠원', bp: '반포', il: '상호대차', etc: '기타' };
-function lentLibBucket(v) {
-  const k = normLib(v);
-  if (k === 'wj' || k === 'bp' || k === 'il') return k;
-  return 'etc';
-}
+/* v1.0.0 r32 — 📖 찜한 책 칩 한 줄 그룹: 전체 · 한글 · 영어 · 잠원 · 반포 · 타도서관 (+권수 · 하나만 고른다)
+   · 한글/영어 — 제목과 저장된 lang으로 가른 언어(bookLangGuess · 태블릿 r43과 같은 규칙)
+   · 잠원/반포 — 지금 그 도서관에서 대출가능(d.wj·d.bp의 loan에 「대출가능」)인 찜한 책만 (카드에 청구기호 표시)
+   · 타도서관 — 잠원·반포 밖 다른 서초 도서관(d.others)에서 대출가능인 찜한 책만
+   권수는 언제나 찜한 책 전체에서 센다 — 칩을 골라도 다른 칩의 숫자는 그대로 보인다. */
+const WISH_VIEWS = ['all', 'ko', 'en', 'wj', 'bp', 'others'];
+const WISH_LIB_VIEWS = ['wj', 'bp', 'others'];
+const WISH_VIEW_LABEL = { ko: '한글', en: '영어', wj: '잠원', bp: '반포', others: '타도서관' };
+/* v1.0.0 r32 — 📚 빌린 책 칩 한 줄 그룹: 전체 · 한글 · 영어 · 읽음 · 반납 임박 (+권수 · 하나만 고른다)
+   · 읽음 — 다 읽은 빌린 책(lentIsRead · 카드의 「✓ 반납 예정 (다 읽음)」과 같은 판정)
+   · 반납 임박 — 상단 「반납 임박 N권」 배지(dueSoonList)와 같은 기준: 반납일이 D-3 이내(오늘·연체 포함 · D-4 제외)
+   권수는 언제나 빌린 책 전체에서 센다. */
+const LENT_VIEWS = ['all', 'ko', 'en', 'read', 'due'];
 const LIB_TTL = 24 * 60 * 60 * 1000;
 const libCodeName = code => (LIB_ALL.find(L => L.code === code) || { name: code }).name;
 const COVER_PLACEHOLDER = /no-image|no_image|noimg|no_img|blank\.gif|spacer|default_cover/i;
@@ -1782,6 +1786,58 @@ function byDue(a, b) {
 }
 const viewLentSorted = () => viewLent().slice().sort(byDue);
 
+/* v1.0.0 r32 — 제목을 보고 한글책·영어책을 가른다 (태블릿 「루카의 서재」 r43의 bookLangGuess와 같은 규칙)
+   국내 ISBN이 붙은 영어 원서·리더스북을 한글책으로 잘못 세지 않게 제목을 먼저 본다.
+   괄호 안 부제·설명은 빼고 핵심 제목으로 판단. */
+const LANG_UNIT_WORDS = /(?:단계|레벨|권|판|호|편|장|시리즈|세트|전집|개정판|양장|보드북|합본|낱권|낱개|페이퍼백|하드커버|팝업북|사운드북|스티커북|리더스|리더스북|스토리북|워크북|액티비티북|오디오북|영어원서|영어판|한글판|영어|원서|초등|유아|저학년|고학년|챕터북|픽처북|그림책|학습만화|만화|코믹|동화|명작|클래식|컬렉션|박스|부록)/g;
+function bookLangGuess(title, isbn, savedLang) {
+  const raw = String(title || '');
+  const base = raw.replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, ' ').replace(/\s+/g, ' ').trim();
+  const core = base || raw;
+  const hasKo = /[가-힣]/.test(core);
+  const hasEn = /[A-Za-z]/.test(core);
+  /* 1) 핵심 제목이 순수 영어 — 국내 ISBN이나 잘못 저장된 lang에 끌리지 않는다 */
+  if (hasEn && !hasKo) return 'en';
+  if (hasEn && hasKo) {
+    /* 2) 한글이 「단계·권·영어원서」 같은 단위·수식어 몇 글자뿐이고 영문이 주를 이루면 영어책 */
+    const koRest = core.replace(LANG_UNIT_WORDS, ' ').replace(/[0-9\s\-–~·:,.()\[\]\/\'"’!?]/g, '');
+    const koLen = (koRest.match(/[가-힣]/g) || []).length;
+    const enWords = (core.match(/[A-Za-z][A-Za-z'’\-]*/g) || []).length;
+    if (koLen <= 1 && enWords >= 1) return 'en';
+  }
+  if (savedLang === 'en' || savedLang === 'ko') return savedLang;
+  return hasKo ? 'ko' : 'en';
+}
+function bookLangOf(it) {
+  if (!it) return 'en';
+  return bookLangGuess(it.title, it.isbn, it.lang);
+}
+/* 찜한 책 — 그 도서관에서 지금 대출가능인가 (잠원·반포는 d.wj·d.bp, 타도서관은 d.others) */
+function wishLibAvail(it, f) {
+  if (f === 'all') return true;
+  const d = libDataOf(it);
+  if (!d) return false;
+  if (f === 'wj' || f === 'bp') return !!(d[f] && /대출가능/.test(String(d[f].loan || '')));
+  return Array.isArray(d.others) && d.others.some(o => /대출가능/.test(String(o.loan || '')));
+}
+function wishViewHit(it, f) {
+  if (f === 'all') return true;
+  if (f === 'ko' || f === 'en') return bookLangOf(it) === f;
+  return wishLibAvail(it, f);
+}
+/* 빌린 책 — 반납 임박: 상단 배지(dueSoonList)와 같은 기준, D-3 이내(오늘·연체 포함) */
+function lentDueSoon(b) {
+  const d = dueInfo(b && b.due);
+  return !!(d && d.days <= DUE_CHIP_DAYS);
+}
+function lentViewHit(b, f, readSet) {
+  if (f === 'all') return true;
+  if (f === 'ko' || f === 'en') return bookLangOf(b) === f;
+  if (f === 'read') return lentIsRead(b, readSet);
+  if (f === 'due') return lentDueSoon(b);
+  return true;
+}
+
 /* =========================================================
    화면 그리기
    ========================================================= */
@@ -2187,7 +2243,8 @@ function othersBlockHtml(d, compact, id) {
   const noneHere = !(d && (d.wj || d.bp));
   if (!list.length) return noneHere ? '<div class="lo-none">잠원·반포에는 없어요</div>' : '';
   const key = String(id || '');
-  const open = (key && ui.others && (key in ui.others)) ? !!ui.others[key] : noneHere;
+  /* r32 — 「타도서관」 칩을 고르면 다른 서초 도서관의 청구기호가 바로 보이게 펼친다 */
+  const open = (key && ui.others && (key in ui.others)) ? !!ui.others[key] : (noneHere || (ui.wishSeg === 'wish' && ui.wishFilter === 'others'));
   const okN = list.filter(o => /대출가능/.test(o.loan || '')).length;
   const rows = list.map(o => {
     const alpha = callNoAlpha(o.callNo);
@@ -2251,52 +2308,87 @@ function lentCardHtml(it, readSet) {
 function renderWish() {
   const wishAll = viewWish(), lentAll = viewLentSorted();
   const seg = ui.wishSeg;
-  const items = seg === 'wish' ? wishAll : lentAll;
+  const readSet = readBookSet();   /* 한 번만 계산해 칩 권수·카드마다 넘긴다 */
+
   $('wishSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === seg));
   $('wishSegN').textContent = fmt(wishAll.length);
   $('lentSegN').textContent = fmt(lentAll.length);
 
-  /* 칩 숫자 */
-  const availN = wishAll.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; }).length;
-  $('chipAllN').textContent = fmt(wishAll.length);
-  $('chipAvailN').textContent = fmt(availN);
+  /* v1.0.0 r32 — 찜한 책 칩: 전체 · 한글 · 영어 · 잠원 · 반포 · 타도서관 (각 권수 · 하나만 고른다) */
+  const wf = WISH_VIEWS.includes(ui.wishFilter) ? ui.wishFilter : 'all';
+  if (wf !== ui.wishFilter) ui.wishFilter = wf;
+  const wIsLib = WISH_LIB_VIEWS.includes(wf);
+  const unknownWish = wishAll.filter(it => !getLibCached(libKey(it))).length;
+  const wKo = wishAll.filter(it => bookLangOf(it) === 'ko').length;
+  const wCounts = { all: wishAll.length, ko: wKo, en: wishAll.length - wKo, wj: 0, bp: 0, others: 0 };
+  wishAll.forEach(it => WISH_LIB_VIEWS.forEach(k => { if (wishLibAvail(it, k)) wCounts[k]++; }));
   $('wishChips').hidden = seg !== 'wish';
-  $('wishChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.wishFilter));
-  /* r15 — 빌린 책 탭의 도서관 칩 (전체 · 잠원 · 반포 · 상호대차 · 기타) — 찜 필터와 따로 기억한다 */
-  const lentN = { all: lentAll.length, wj: 0, bp: 0, il: 0, etc: 0 };
-  lentAll.forEach(it => { const k = lentLibBucket(it.lib); if (k) lentN[k]++; });
-  $('lchipAllN').textContent = fmt(lentN.all);
-  $('lchipBpN').textContent = fmt(lentN.bp);
-  $('lchipWjN').textContent = fmt(lentN.wj);
-  $('lchipIlN').textContent = fmt(lentN.il);
-  $('lchipEtcN').textContent = fmt(lentN.etc);
-  $('lentChips').hidden = seg !== 'lent';
-  $('lentChips').querySelectorAll('.wchip').forEach(b => b.classList.toggle('on', b.dataset.f === ui.lentFilter));
-
-  let list = items;
-  /* r15 — 칩 필터는 각자의 탭에서만 적용한다. 빌린 책 탭은 고른 칩과 상관없이 늘 빌린 책 전부를 보여 준다.
-     (예전에는 빌린 책 탭에서도 avail·wj·bp가 걸려 빌린 책이 0권으로 사라졌다) */
-  if (seg === 'wish') {
-    if (ui.wishFilter === 'avail') list = wishAll.filter(it => { const s = loanStateOf(it); return s.state === 'ok' || s.state === 'other'; });
-    else if (ui.wishFilter === 'wj') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.wj); });
-    else if (ui.wishFilter === 'bp') list = wishAll.filter(it => { const d = libDataOf(it); return !!(d && d.bp); });
-  } else if (ui.lentFilter !== 'all') {
-    list = lentAll.filter(it => lentLibBucket(it.lib) === ui.lentFilter);
+  $('wishChips').querySelectorAll('.wchip').forEach(b => {
+    const k = b.dataset.f;
+    const on = k === wf;
+    b.classList.toggle('on', on);
+    b.classList.toggle('zero', !on && !wCounts[k]);   /* 권수 0인 칸은 흐리게 (고른 칸은 늘 또렷하게) */
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const n = b.querySelector('.n');
+    if (n) n.textContent = fmt(wCounts[k] || 0);
+  });
+  const wNote = $('wishLibNote');
+  if (wNote) {
+    wNote.hidden = !(seg === 'wish' && wIsLib);
+    if (!wNote.hidden) {
+      const wHit = wishAll.filter(it => wishLibAvail(it, wf)).length;
+      const head = '🟢 ' + WISH_VIEW_LABEL[wf] + ' 대출가능 <b>' + fmt(wHit) + '권</b>';
+      wNote.innerHTML = unknownWish
+        ? head + ' · 도서관에 확인 중 <b>' + fmt(unknownWish) + '권</b>'
+        : head + ' / 찜한 책 ' + fmt(wishAll.length) + '권';
+    }
   }
 
+  /* v1.0.0 r32 — 빌린 책 칩: 전체 · 한글 · 영어 · 읽음 · 반납 임박 (각 권수 · 하나만 고른다) */
+  const lf = LENT_VIEWS.includes(ui.lentFilter) ? ui.lentFilter : 'all';
+  if (lf !== ui.lentFilter) ui.lentFilter = lf;
+  const lCounts = { all: lentAll.length, ko: 0, en: 0, read: 0, due: 0 };
+  lentAll.forEach(b => {
+    if (bookLangOf(b) === 'ko') lCounts.ko++; else lCounts.en++;
+    if (lentIsRead(b, readSet)) lCounts.read++;
+    if (lentDueSoon(b)) lCounts.due++;
+  });
+  $('lentChips').hidden = seg !== 'lent';
+  $('lentChips').querySelectorAll('.wchip').forEach(b => {
+    const k = b.dataset.f;
+    const on = k === lf;
+    b.classList.toggle('on', on);
+    b.classList.toggle('zero', !on && !lCounts[k]);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const n = b.querySelector('.n');
+    if (n) n.textContent = fmt(lCounts[k] || 0);
+  });
+
+  /* r15 — 칩 필터는 각자의 탭에서만 적용한다 (찜한 책 칩과 빌린 책 칩은 따로 기억) */
+  const list = seg === 'wish'
+    ? wishAll.filter(it => wishViewHit(it, wf))
+    : lentAll.filter(b => lentViewHit(b, lf, readSet));
+
   const box = $('wishList');
-  const readSet = readBookSet();   /* 한 번만 계산해 카드마다 넘긴다 */
   const demoNote = isDemo() ? '<div class="hint" style="margin:9px 0 0">예시 기록이에요 · 첫 책을 담으면 사라져요</div>' : '';
   if (!list.length) {
     let empty;
     if (seg === 'lent') {
-      empty = lentAll.length
-        ? '<b>' + esc(LENT_LIB_NAME[ui.lentFilter] || '') + '에서 빌린 책이 없어요</b>다른 도서관이나 「전체」를 눌러 보세요'
-        : '<b>빌린 책이 없어요</b>찜한 책에서 「빌린 책 담기」를 눌러 보세요';
-    } else if (wishAll.length && ui.wishFilter !== 'all') {
-      empty = '<b>고른 조건에 맞는 찜한 책이 없어요</b>「전체」를 눌러 다시 보세요';
-    } else {
+      if (!lentAll.length) empty = '<b>빌린 책이 없어요</b>찜한 책에서 「빌린 책 담기」를 눌러 보세요';
+      else if (lf === 'ko' || lf === 'en') empty = '<b>빌린 ' + (lf === 'ko' ? '한글책' : '영어책') + '이 없어요</b>다른 칩을 눌러 보세요';
+      else if (lf === 'read') empty = '<b>아직 다 읽은 빌린 책이 없어요</b>빌린 책의 「📖 읽음」을 누르면 여기에서 볼 수 있어요';
+      else if (lf === 'due') empty = '<b>반납 임박(D-3 이내)인 빌린 책이 없어요</b>「전체」를 누르면 빌린 책을 다 보여 드려요';
+      else empty = '<b>빌린 책이 없어요</b>찜한 책에서 「빌린 책 담기」를 눌러 보세요';
+    } else if (!wishAll.length) {
       empty = '<b>찜한 책이 없어요</b>오른쪽 아래 「찾기」로 찜한 책을 담거나, 빌린 책은 「+ 빌린 책 담기」로 담아 보세요';
+    } else if (wIsLib) {
+      const who = WISH_VIEW_LABEL[wf];
+      const wHit = wishAll.filter(it => wishLibAvail(it, wf)).length;
+      empty = (unknownWish && !wHit)
+        ? '<b>' + esc(who) + ' 대출가능을 확인 중이에요…</b>잠시 뒤 결과가 나와요'
+        : '<b>' + esc(who) + '에서 지금 빌릴 수 있는 찜한 책이 없어요</b>「전체」를 누르면 찜한 책이 그대로 있어요';
+    } else {
+      empty = '<b>찜한 ' + (wf === 'ko' ? '한글책' : '영어책') + '이 없어요</b>다른 칩을 눌러 보세요';
     }
     box.innerHTML = demoNote + '<div class="empty">' + empty + '</div>';
     return;
@@ -4054,18 +4146,24 @@ function wire() {
     renderHeader();
     refreshLibInfo(false);
   });
+  /* r32 — 찜한 책 칩 (전체 · 한글 · 영어 · 잠원 · 반포 · 타도서관) — 하나만 고른다 */
   $('wishChips').addEventListener('click', e => {
     const b = e.target.closest('.wchip');
     if (!b) return;
-    ui.wishFilter = b.dataset.f;
+    const f = b.dataset.f;
+    if (!WISH_VIEWS.includes(f) || f === ui.wishFilter) return;
+    ui.wishFilter = f;
     saveUi();
     renderWish();
+    if (WISH_LIB_VIEWS.includes(f)) refreshLibInfo(false);   /* 아직 도서관에 안 물어본 책이 있으면 지금 확인 */
   });
-  /* r15 — 빌린 책 도서관 칩 */
+  /* r32 — 빌린 책 칩 (전체 · 한글 · 영어 · 읽음 · 반납 임박) — 하나만 고른다 */
   $('lentChips').addEventListener('click', e => {
     const b = e.target.closest('.wchip');
     if (!b) return;
-    ui.lentFilter = LENT_LIB_FILTERS.includes(b.dataset.f) ? b.dataset.f : 'all';
+    const f = b.dataset.f;
+    if (!LENT_VIEWS.includes(f) || f === ui.lentFilter) return;
+    ui.lentFilter = f;
     saveUi();
     renderWish();
   });
